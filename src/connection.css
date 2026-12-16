@@ -1,0 +1,27 @@
+.connection-layer {
+  position: fixed;
+  inset: 0;
+  background: rgba(6,10,7,.55);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.connection { max-height: 100%; overflow: auto; }
+.connection fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.connection label { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 14px; }
+.connection input:not([type=checkbox]) {
+  width: 72%;
+  margin-left: auto;
+  background: var(--poke-app-bg);
+  color: inherit;
+  border: 1px solid var(--poke-tab-hover-bg);
+  padding: 6px;
+  font: 13px monospace;
+}
+.connection input:focus-visible { outline: 1px solid var(--poke-overlay-border); }
+.connection input:disabled,.connection fieldset:disabled { opacity: .65; }
+.connection input[type=checkbox] { accent-color: var(--poke-overlay-border); }
+.connection p { font-size: 12px; line-height: 1.6; color: var(--poke-muted-text); overflow-wrap: anywhere; }
+.connection p[role=alert] { color: #ffb7ae; user-select: text; }
+.connection .picker-row { display: block; font: inherit; text-align: center; }

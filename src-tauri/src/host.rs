@@ -40,9 +40,91 @@ impl Input {
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct Profile {
+    host: String,
+    port: u16,
+    certificate: Vec<u8>,
+    auto: bool,
+}
+enum Credentials {
+    Local {
+        directory: PathBuf,
+        address: std::net::SocketAddr,
+    },
+    Remote {
+        password: String,
+    },
+}
+const SERVICE: &str = "com.poke.hostclient.connection";
+
+fn remote_origin(host: &str, port: u16) -> Result<String> {
+    if port == 0
+        || host.is_empty()
+        || host.len() > 253
+        || !host.split('.').all(|part| {
+            !part.is_empty()
+                && part.len() <= 63
+                && !part.starts_with('-')
+                && !part.ends_with('-')
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Err("ホスト名またはIPv4アドレスとポートを確認してください".into());
+    }
+    Ok(format!("https://{host}:{port}"))
+}
+
+#[tauri::command]
+pub async fn connect_host(
+    state: State<'_, TerminalState>,
+    profile: Profile,
+    password: String,
+) -> Result<Value> {
+    use security_framework::passwords::{get_generic_password, set_generic_password};
+    use sha2::{Digest, Sha256};
+    let name = profile.host.trim().to_ascii_lowercase();
+    let mut remember = None;
+    let host = if name == "localhost" {
+        if profile.port != crate::local::PORT {
+            return Err("localhost はポート8843を使用します".into());
+        }
+        Host::new()?
+    } else {
+        let origin = remote_origin(&name, profile.port)?;
+        if profile.certificate.is_empty() || profile.certificate.len() > 65536 {
+            return Err("接続先の Poke.cer を選択してください".into());
+        }
+        let account = format!("{}#{:x}", origin, Sha256::digest(&profile.certificate));
+        let secret = if password.is_empty() {
+            let bytes = get_generic_password(SERVICE, &account)
+                .map_err(|_| "パスワードを入力してください")?;
+            String::from_utf8(bytes).map_err(err)?
+        } else {
+            if profile.auto {
+                remember = Some(account)
+            }
+            password
+        };
+        Host::with_address(
+            Credentials::Remote { password: secret },
+            profile.certificate,
+            origin,
+        )?
+    };
+    let result = host.workspace(None).await?;
+    if let (Some(account), Credentials::Remote { password }) = (remember, &host.credentials) {
+        set_generic_password(SERVICE, &account, password.as_bytes())
+            .map_err(|_| "キーチェーンに保存できませんでした")?;
+    }
+    state.sessions.lock().map_err(err)?.clear();
+    *state.host.lock().map_err(err)? = Some(Arc::new(host));
+    Ok(result)
+}
+
 struct Host {
     origin: String,
-    directory: PathBuf,
+    credentials: Credentials,
     http: Client,
     tls: Connector,
     cookie: AsyncMutex<Option<String>>,
@@ -60,9 +142,14 @@ impl Host {
             .trim()
             .parse::<Ipv4Addr>()
             .map_err(err)?;
-        Self::with_address(directory, cert, format!("https://{ip}:8843"))
+        let address = std::net::SocketAddr::from((ip, crate::local::PORT));
+        Self::with_address(
+            Credentials::Local { directory, address },
+            cert,
+            format!("https://{address}"),
+        )
     }
-    fn with_address(directory: PathBuf, cert: Vec<u8>, origin: String) -> Result<Self> {
+    fn with_address(credentials: Credentials, cert: Vec<u8>, origin: String) -> Result<Self> {
         let http = Client::builder()
             .no_proxy()
             .https_only(true)
@@ -84,7 +171,7 @@ impl Host {
         .with_root_certificates(roots)
         .with_no_client_auth();
         Ok(Self {
-            directory,
+            credentials,
             origin,
             http,
             tls: Connector::Rustls(Arc::new(tls)),
@@ -96,18 +183,47 @@ impl Host {
         if let Some(value) = guard.as_ref() {
             return Ok(value.clone());
         }
-        let secret = fs::read_to_string(self.directory.join("password.txt"))
-            .map_err(|_| "ホストの認証設定を読み込めません")?;
-        let response = self
-            .http
-            .post(format!("{}/login", self.origin))
-            .header(header::ORIGIN, &self.origin)
-            .body(secret.trim().to_owned())
-            .send()
-            .await
-            .map_err(err)?
-            .error_for_status()
-            .map_err(err)?;
+        let secret = match &self.credentials {
+            Credentials::Local { directory, .. } => {
+                fs::read_to_string(directory.join("password.txt"))
+                    .map_err(|_| "ホストの認証設定を読み込めません")?
+                    .trim()
+                    .to_owned()
+            }
+            Credentials::Remote { password } => password.clone(),
+        };
+        let request = || {
+            self.http
+                .post(format!("{}/login", self.origin))
+                .header(header::ORIGIN, &self.origin)
+                .body(secret.clone())
+                .send()
+        };
+        let response = match request().await {
+            Err(e) if e.is_connect() => {
+                if let Credentials::Local { directory, address } = &self.credentials {
+                    // Refuse to launch on a changed network where the host cert no longer applies.
+                    let ext = fs::read_to_string(directory.join("extensions")).map_err(err)?;
+                    let ip = format!("IP:{}", address.ip());
+                    if !ext
+                        .lines()
+                        .flat_map(|l| l.split([',', '=']))
+                        .any(|v| v == ip)
+                    {
+                        return Err("LANアドレスとホスト証明書の設定が一致しません".into());
+                    }
+                    crate::local::start(*address, directory.parent().unwrap()).await?;
+                    request().await.map_err(err)?
+                } else {
+                    return Err(err(e));
+                }
+            }
+            r => r.map_err(err)?,
+        };
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return Err("パスワードが一致しません".into());
+        }
+        let response = response.error_for_status().map_err(err)?;
         let value = response
             .headers()
             .get(header::SET_COOKIE)
@@ -137,11 +253,13 @@ impl Host {
                     .json(data),
                 None => self.http.get(&url),
             };
-            let r = request
-                .header(header::COOKIE, &cookie)
-                .send()
-                .await
-                .map_err(err)?;
+            let r = match request.header(header::COOKIE, &cookie).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    self.invalidate(&cookie).await;
+                    return Err(err(e));
+                }
+            };
             if r.status() == StatusCode::UNAUTHORIZED {
                 self.invalidate(&cookie).await;
                 continue;
@@ -238,13 +356,11 @@ pub struct TerminalState {
 }
 impl TerminalState {
     fn host(&self) -> Result<Arc<Host>> {
-        let mut guard = self.host.lock().map_err(err)?;
+        let guard = self.host.lock().map_err(err)?;
         if let Some(h) = guard.as_ref() {
             return Ok(h.clone());
         }
-        let h = Arc::new(Host::new()?);
-        *guard = Some(h.clone());
-        Ok(h)
+        Err("接続先を選択してください".into())
     }
     fn send(&self, id: &str, msg: Input) -> Result<()> {
         self.sessions
@@ -327,4 +443,44 @@ pub fn resize_session(
 pub fn close_session(state: State<'_, TerminalState>, id: String) -> Result<()> {
     state.sessions.lock().map_err(err)?.remove(&id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accepts_only_host_and_port() {
+        assert_eq!(
+            remote_origin("poke.local", 8843).unwrap(),
+            "https://poke.local:8843"
+        );
+        assert_eq!(
+            remote_origin("192.168.1.2", 9443).unwrap(),
+            "https://192.168.1.2:9443"
+        );
+        for invalid in ["", "https://poke.local", "host:8843", "a/b", "a@b", ".."] {
+            assert!(remote_origin(invalid, 8843).is_err());
+        }
+        assert!(remote_origin("host", 0).is_err());
+    }
+    #[tokio::test]
+    #[ignore = "read-only HTTPS test against the already running Poke host"]
+    async fn remote_does_not_require_local_launch() {
+        let local = Host::new().unwrap();
+        let Credentials::Local { directory, .. } = local.credentials else {
+            unreachable!()
+        };
+        let password = fs::read_to_string(directory.join("password.txt"))
+            .unwrap()
+            .trim()
+            .to_owned();
+        let client = Host::with_address(
+            Credentials::Remote { password },
+            fs::read(directory.join("Poke.cer")).unwrap(),
+            local.origin,
+        )
+        .unwrap();
+        let snapshot = client.workspace(None).await.unwrap();
+        assert!(snapshot["state"]["order"].is_array());
+    }
 }

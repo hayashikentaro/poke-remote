@@ -70,6 +70,7 @@ type DroppedFile = File & {
 };
 
 type TerminalSurfaceProps = {
+  local: boolean;
   active: boolean;
   character: Character;
   config: AppConfig;
@@ -554,6 +555,7 @@ async function stageDroppedFile(file: File) {
 }
 
 function TerminalSurface({
+  local,
   active,
   character,
   config,
@@ -590,7 +592,8 @@ function TerminalSurface({
     terminal.loadAddon(fitAddon);
     const linkDisposable = terminal.registerLinkProvider({
       provideLinks(bufferLineNumber, callback) {
-        callback(createTerminalUrlLinks(terminal, bufferLineNumber));
+        const links = createTerminalUrlLinks(terminal, bufferLineNumber);
+        callback(local ? links : links?.filter(link => /^(https?:\/\/|www\.)/i.test(link.text)));
       }
     });
     cleanupTasks.push(() => linkDisposable.dispose());
@@ -675,7 +678,7 @@ function TerminalSurface({
       fitAddonRef.current = null;
       onTerminalReady(session.id, null);
     };
-  }, [onExit, onOutput, onTerminalReady, session.id]);
+  }, [local, onExit, onOutput, onTerminalReady, session.id]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
@@ -746,7 +749,7 @@ function fromHost(state: Workspace, previous: TerminalSession[] = []): TerminalS
   });
 }
 
-export function TerminalPane({ initial }: { initial: Workspace }) {
+export function TerminalPane({ initial, local }: { initial: Workspace; local: boolean }) {
   const nextTabIndex = useRef(2);
   const terminalRefs = useRef(new Map<string, Terminal>());
   const dragPreviewRef = useRef<HTMLElement | null>(null);
@@ -783,8 +786,9 @@ export function TerminalPane({ initial }: { initial: Workspace }) {
   }, [sync, sessionsById, tabOrder]);
 
   useEffect(() => {
+    sync.stopped = false;
     const timer = window.setInterval(() => void sync.poll(), 2000);
-    return () => window.clearInterval(timer);
+    return () => { sync.stopped = true; window.clearInterval(timer); };
   }, [sync]);
 
   const removeDragPreview = useCallback(() => {
@@ -1171,9 +1175,9 @@ export function TerminalPane({ initial }: { initial: Workspace }) {
 
       event.preventDefault();
       event.stopPropagation();
-      void pasteDroppedFiles(Array.from(event.dataTransfer.files));
+      if (local) void pasteDroppedFiles(Array.from(event.dataTransfer.files));
     },
-    [pasteDroppedFiles]
+    [local, pasteDroppedFiles]
   );
 
   const pickerSession = sessions.find((session) => session.id === pickerSessionId) ?? null;
@@ -1309,6 +1313,7 @@ export function TerminalPane({ initial }: { initial: Workspace }) {
         ) : null}
         {sessions.map((session) => (
           <TerminalSurface
+            local={local}
             key={session.id}
             active={session.id === activeSessionId}
             character={getCharacter(session.characterId, characters)}

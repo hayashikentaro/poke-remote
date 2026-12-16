@@ -7,6 +7,10 @@ export const slots = "mugi sora yuzu nagi haru kiri rune void kiku".split(" ");
 
 export async function exchange(update: Workspace | null = null) {
   const result = await invoke<Response>("workspace", { update });
+  return validate(result);
+}
+
+export function validate(result: Response) {
   const { order, labels } = result.state;
   if (!order?.length || !order.every(id => slots.includes(id)) ||
       new Set(order).size !== order.length ||
@@ -33,6 +37,7 @@ export function encode(base: Workspace, next: Tab[]): Workspace {
 }
 
 export class Sync {
+  stopped = false;
   private pending?: Tab[];
   private busy = false;
   private current: string;
@@ -56,6 +61,7 @@ export class Sync {
       do {
         const next = this.pending;
         const { state, conflict } = await exchange(next ? encode(this.base, next) : null);
+        if (this.stopped) return;
         if (conflict || (!next && !this.pending && state.revision !== this.base.revision)) {
           this.current = JSON.stringify(tabs(state));
           this.pending = undefined;

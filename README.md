@@ -24,13 +24,33 @@ Poke treats each terminal session as something you can recognize at a glance:
 
 The product direction is to support human attention around AI agent CLI workflows while staying a normal terminal.
 
-## Shared Mac host
+## Connection
 
-This branch uses the existing Poke PWA host on the same Mac. Start the host first.
-The Rust client uses the IPv4 address of en0, port 8843, and the host's
-`~/Projects/poke-pwa/private/Poke.cer` and `password.txt`. These files stay on
-the Mac. Do not include them in a build or copy them to a second computer.
-Restart the client if the host IP or CA changes.
+At first launch, choose a host and click CONNECT. Use **Poke Client → 接続設定…**
+(Command-comma) to change connections. The last successful profile is remembered
+locally. Enable automatic connection to skip this screen on subsequent launches.
+
+- **localhost** selects the Poke PWA installation at `~/Projects/poke-pwa`.
+  Install and configure it first. The Mac must be on the trusted LAN matching the
+  certificate on en0. Local mode uses its LAN IP and port 8843 so iPad can share
+  the same listener. On connection refusal the client starts `run.sh` via the
+  per-user launchd label `local.poke.pwa`. The job is independent of the client.
+  It is not installed as a login item. To stop it, disconnect local clients first,
+  then run `launchctl remove local.poke.pwa`.
+- **Remote** accepts a DNS name or IPv4 address and port for a compatible Poke
+  server. Choose its public DER CA certificate (`Poke.cer`) from a trusted source.
+  Enter the server password. With auto-connect enabled the password is stored in
+  macOS Keychain after login, scoped to the endpoint and CA. A blank password
+  reuses the saved entry. Disabling auto-connect does not delete existing Keychain
+  entries. Remote connections never launch a local job, preview Mac files, or
+  stage file drops. Never copy server private keys to a client.
+
+The local password is read by Rust from the host installation. Connection settings
+contain no password. If the local IP or CA changes, update the host certificate
+and reconnect. Use `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored`
+to exercise launchd with an isolated, temporary loopback listener and verify
+remote-style authentication against an already running local host. Use
+`cargo test --manifest-path src-tauri/Cargo.toml` for the offline tests.
 
 Each tab attaches to a named tmux session through WSS. The host owns tab order,
 open tabs and character assignments. Selecting a different character preserves the

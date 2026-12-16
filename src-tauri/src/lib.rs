@@ -1,4 +1,5 @@
 mod host;
+mod local;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -453,6 +454,22 @@ fn format_file_size(size: u64) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .menu(|app| {
+            use tauri::menu::{Menu, MenuItem, MenuItemKind};
+            let menu = Menu::default(app)?;
+            if let Some(MenuItemKind::Submenu(sub)) = menu.items()?.first() {
+                let item =
+                    MenuItem::with_id(app, "connection", "接続設定…", true, Some("CmdOrCtrl+,"))?;
+                sub.insert(&item, 2)?;
+            }
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == "connection" {
+                use tauri::Emitter;
+                let _ = app.emit("connection-settings", ());
+            }
+        })
         .manage(host::TerminalState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_config,
@@ -463,6 +480,7 @@ pub fn run() {
             host::write_to_session,
             host::resize_session,
             host::close_session,
+            host::connect_host,
             host::workspace,
             get_link_preview
         ])
