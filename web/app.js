@@ -180,10 +180,19 @@ function choose(s){
   }
   d.showModal();highlight(index)
 }
+function positionCloseDialog(d){
+  const bounds=$('screenArea').getBoundingClientRect()
+  d.style.setProperty('--close-x',bounds.left+bounds.width/2+'px')
+  d.style.setProperty('--close-y',bounds.top+bounds.height/2+'px')
+  d.style.setProperty('--close-max-width',Math.max(0,bounds.width-40)+'px')
+  d.style.setProperty('--close-max-height',Math.max(0,bounds.height-40)+'px')
+}
 function requestClose(s){
   const d=modal('CLOSE TAB',true)
-  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
-  sprite(d.querySelector('i'),labels[s.name],s.waiting)
+  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div class="close-confirm-copy"><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
+  const iconSlot=d.querySelector('i')
+  sprite(iconSlot,labels[s.name],s.waiting)
+  iconSlot.replaceWith(iconSlot.firstElementChild)
   d.querySelector('.close-confirm-cancel').onclick=()=>d.close()
   const ok=d.querySelector('.close-confirm-danger')
   ok.onclick=async()=>{
@@ -212,6 +221,7 @@ function requestClose(s){
     }
   }
   d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}}
+  positionCloseDialog(d)
   d.showModal()
 }
 function removeTab(s){
@@ -446,6 +456,8 @@ function layout(){
     const keyboardVisible=viewport&&editing&&height<document.documentElement.clientHeight-1
     document.body.style.height=height+'px'
     document.body.style.top=(keyboardVisible ? viewport.offsetTop : 0)+'px'
+    const picker=$('picker')
+    if(picker.open&&picker.classList.contains('close-confirm'))positionCloseDialog(picker)
     fit()
   })
 }

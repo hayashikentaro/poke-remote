@@ -94,6 +94,18 @@ assert.equal(await page.evaluate(()=>active.t.options.fontSize),19)
 await page.setViewportSize({width:390,height:844})
 page.on('dialog',d=>d.accept())
 await page.tap('.active .close')
+for(const [width,height] of [[390,844],[1024,768],[844,390]]){
+  await page.setViewportSize({width,height})
+  await page.waitForFunction(()=>{
+    const pane=document.querySelector('#screenArea').getBoundingClientRect()
+    const dialog=document.querySelector('#picker').getBoundingClientRect()
+    return Math.abs((pane.left+pane.right)-(dialog.left+dialog.right))<2 &&
+      Math.abs((pane.top+pane.bottom)-(dialog.top+dialog.bottom))<2 &&
+      dialog.top>=pane.top && dialog.bottom<=pane.bottom
+  })
+}
+assert.equal(await page.locator('.close-confirm-body > .character-icon').count(),1)
+assert.equal(await page.locator('.close-confirm-danger').evaluate(b=>getComputedStyle(b).textAlign),'center')
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.tab').count(),2)
 await page.tap('.active .close')

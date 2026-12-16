@@ -296,3 +296,21 @@ section .xterm{height:100%}
 #picker{border-radius:0;top:51px;max-height:calc(100dvh - 91px)}
 .tab-switch-overlay{bottom:-52px}
 @media(max-height:430px){#picker{top:36px;max-height:calc(100dvh - 56px)}.tab-switch-overlay{bottom:-36px}}
+
+
+/* Match the Mac close confirmation's placement within the terminal pane. */
+#picker.close-confirm{
+  position:fixed;
+  inset:var(--close-y) auto auto var(--close-x);
+  transform:translate(-50%,-50%);
+  margin:0;
+  max-width:var(--close-max-width);
+  max-height:var(--close-max-height);
+  overflow:auto;
+}
+#picker.close-confirm .picker-close,
+#picker.close-confirm .close-confirm-action{
+  display:block;
+  padding:0;
+  text-align:center;
+}
