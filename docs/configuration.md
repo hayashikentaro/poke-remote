@@ -1,11 +1,13 @@
 # Configuration
 
+This client supports local overrides for the eight built-in IDs. Additional custom IDs are excluded from the shared character picker.
+
 Poke reads editable runtime settings from the app config directory.
 
 On macOS, the directory is:
 
 ```sh
-~/Library/Application Support/com.poke.terminal/
+~/Library/Application Support/com.poke.hostclient/
 ```
 
 The app creates default files in this directory when it starts. The data bundled inside the app is treated as a fallback.
@@ -17,7 +19,7 @@ Restart Poke after manually editing configuration files.
 The main app settings file is:
 
 ```sh
-~/Library/Application Support/com.poke.terminal/config.json
+~/Library/Application Support/com.poke.hostclient/config.json
 ```
 
 Current schema:
@@ -44,7 +46,7 @@ While Poke is running, `Command + +` and `Command + -` also change this value an
 Character settings live under:
 
 ```sh
-~/Library/Application Support/com.poke.terminal/characters/
+~/Library/Application Support/com.poke.hostclient/characters/
 ```
 
 Each character uses one folder:
@@ -152,6 +154,6 @@ You can edit `_load_failed/character.json` to change the fallback name and color
 ## Notes
 
 - Do not edit files inside the installed app bundle for customization.
-- Edit files under `~/Library/Application Support/com.poke.terminal/`.
+- Edit files under `~/Library/Application Support/com.poke.hostclient/`.
 - Manual file edits require an app restart.
 - Runtime font size changes through keyboard shortcuts are saved automatically.

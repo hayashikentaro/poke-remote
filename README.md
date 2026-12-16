@@ -1,4 +1,4 @@
-# Poke
+# Poke Client
 
 <img src="src-tauri/icons/icon.png" alt="Poke icon" width="128" height="128" />
 
@@ -24,25 +24,27 @@ Poke treats each terminal session as something you can recognize at a glance:
 
 The product direction is to support human attention around AI agent CLI workflows while staying a normal terminal.
 
-## Download
+## Shared Mac host
 
-Download the macOS build from GitHub Releases:
+This branch uses the existing Poke PWA host on the same Mac. Start the host first.
+The Rust client uses the IPv4 address of en0, port 8843, and the host's
+`~/Projects/poke-pwa/private/Poke.cer` and `password.txt`. These files stay on
+the Mac. Do not include them in a build or copy them to a second computer.
+Restart the client if the host IP or CA changes.
 
-- [Latest release](https://github.com/hayashikentaro/poke/releases/latest)
+Each tab attaches to a named tmux session through WSS. The host owns tab order,
+open tabs and character assignments. Selecting a different character preserves the
+shell. Changes on other devices arrive on the next two-second poll. A conflicting
+save reloads the host version. Closing a tab hides it on all clients. Closing the
+window only disconnects this client. Neither operation kills the tmux session.
+Input during an outage is discarded. Font size and active tab are local.
 
-Open the DMG, drag `Poke.app` into Applications, then open it. The current build is for Apple Silicon (arm64).
-
-This is an unsigned macOS app. If macOS blocks the first launch, open it from Finder with right click, then `Open`.
-
-Poke is still a prototype. Depending on your macOS Gatekeeper settings, you may need to remove the quarantine attribute after installing:
-
-```sh
-xattr -dr com.apple.quarantine Poke.app
-```
+Build a standalone Mac app with `npm run tauri build -- --bundles app`.
+The original standalone terminal remains on the main branch.
 
 ## Features
 
-- Real shell sessions backed by a Rust PTY
+- Shared tmux sessions backed by the Poke PWA host
 - Multiple terminal tabs, each with its own PTY session
 - Character-based tab identity for recognizing sessions at a glance
 - Per-character terminal colors to reduce session confusion
@@ -53,7 +55,7 @@ xattr -dr com.apple.quarantine Poke.app
 - Local file hover previews for images, text-like files, and directories under your home directory
 - Runtime terminal font size changes with `Command + +` and `Command + -`
 
-Poke does not currently implement AI itself. It is meant to help humans operate AI agent CLIs and normal shells more safely in parallel. Notifications, persistence for tabs, command palette, and settings UI are intentionally not implemented yet.
+Poke does not currently implement AI itself. It is meant to help humans operate AI agent CLIs and normal shells more safely in parallel. Notifications, command palette, and settings UI are intentionally not implemented yet.
 
 ## Requirements
 
@@ -120,7 +122,7 @@ In the app window, verify:
 - Command output appears in the terminal.
 - The `+` button opens another terminal tab.
 - Switching tabs preserves each terminal buffer.
-- Closing a tab closes that tab's shell session.
+- Closing a tab removes it on both devices while its shell continues.
 - Tabs show character sprites.
 - Clicking a character opens the character picker.
 - A non-active tab switches to the `needs_you` sprite after 5 seconds without output.
@@ -128,16 +130,16 @@ In the app window, verify:
 - Terminal output links open for `https://example.com`, `localhost:1420`, `file:///Users/...`, absolute paths, and `~/...` paths.
 - Hovering local file links shows a preview for text files, images, and directories.
 - Resizing the window keeps the terminal usable.
-- Closing the app exits the shell session cleanly.
+- Reopening the app restores the host tabs and reattaches to their shells.
 
-Do not verify PTY behavior by opening the Vite dev server directly in a browser. Browser-only mode does not provide Tauri commands or events, so the Rust PTY backend cannot run there.
+Do not verify PTY behavior by opening the Vite dev server directly in a browser. Browser-only mode does not provide Tauri commands or events, so the Rust host client cannot run there.
 
 ## Configuration
 
 Poke creates editable runtime settings under:
 
 ```sh
-~/Library/Application Support/com.poke.terminal/
+~/Library/Application Support/com.poke.hostclient/
 ```
 
 See [Configuration](docs/configuration.md) for how to edit terminal settings, character names, character colors, and character images.
@@ -148,4 +150,4 @@ See [Configuration](docs/configuration.md) for how to edit terminal settings, ch
 npm run dev
 ```
 
-Frontend-only development is useful for static React layout work, but it does not start the Rust PTY backend.
+The Vite server alone cannot load the workspace. Use the Tauri app above.

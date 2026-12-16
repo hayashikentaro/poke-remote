@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     strictPort: true,
-    port: 1420
+    port: 1421
   },
   clearScreen: false
 });

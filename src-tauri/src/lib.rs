@@ -1,38 +1,13 @@
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+mod host;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     env, fs,
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    thread,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager, State};
-
-#[derive(Default)]
-struct TerminalState {
-    sessions: Mutex<HashMap<String, TerminalSession>>,
-}
-
-struct TerminalSession {
-    writer: Arc<Mutex<Box<dyn Write + Send>>>,
-    master: Box<dyn MasterPty + Send>,
-    child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
-}
-
-#[derive(Clone, Serialize)]
-struct SessionOutput {
-    id: String,
-    data: Vec<u8>,
-}
-
-#[derive(Clone, Serialize)]
-struct SessionExit {
-    id: String,
-    code: Option<i32>,
-}
+use tauri::{AppHandle, Manager};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -314,174 +289,6 @@ fn stage_dropped_file(app: AppHandle, file_name: String, data: Vec<u8>) -> Resul
 }
 
 #[tauri::command]
-fn create_session(
-    app: AppHandle,
-    state: State<'_, TerminalState>,
-    id: String,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
-    let mut sessions_guard = state
-        .sessions
-        .lock()
-        .map_err(|_| "terminal state lock poisoned".to_string())?;
-
-    if sessions_guard.contains_key(&id) {
-        return Ok(());
-    }
-
-    let pty_system = native_pty_system();
-    let pair = pty_system
-        .openpty(PtySize {
-            rows,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|error| error.to_string())?;
-
-    let mut command = default_shell_command();
-    apply_utf8_locale_defaults(&mut command);
-    command.env("TERM", "xterm-256color");
-    command.env("COLORTERM", "truecolor");
-    command.env("CLICOLOR", "1");
-    let child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|error| error.to_string())?;
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|error| error.to_string())?;
-    let writer = pair
-        .master
-        .take_writer()
-        .map_err(|error| error.to_string())?;
-    let child = Arc::new(Mutex::new(child));
-    let reader_child = Arc::clone(&child);
-    let reader_app = app.clone();
-    let reader_id = id.clone();
-
-    thread::spawn(move || {
-        let mut buffer = [0_u8; 8192];
-
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(bytes_read) => {
-                    let _ = reader_app.emit(
-                        "session_output",
-                        SessionOutput {
-                            id: reader_id.clone(),
-                            data: buffer[..bytes_read].to_vec(),
-                        },
-                    );
-                }
-                Err(_) => break,
-            }
-        }
-
-        let code = reader_child
-            .lock()
-            .ok()
-            .and_then(|mut child| child.wait().ok())
-            .map(|status| status.exit_code() as i32);
-        let _ = reader_app.emit(
-            "session_exit",
-            SessionExit {
-                id: reader_id.clone(),
-                code,
-            },
-        );
-
-        if let Some(state) = reader_app.try_state::<TerminalState>() {
-            if let Ok(mut sessions_guard) = state.sessions.lock() {
-                sessions_guard.remove(&reader_id);
-            }
-        }
-    });
-
-    sessions_guard.insert(
-        id,
-        TerminalSession {
-            writer: Arc::new(Mutex::new(writer)),
-            master: pair.master,
-            child,
-        },
-    );
-
-    Ok(())
-}
-
-#[tauri::command]
-fn write_to_session(
-    state: State<'_, TerminalState>,
-    id: String,
-    data: Vec<u8>,
-) -> Result<(), String> {
-    let writer = {
-        let sessions_guard = state
-            .sessions
-            .lock()
-            .map_err(|_| "terminal state lock poisoned".to_string())?;
-        sessions_guard
-            .get(&id)
-            .map(|session| Arc::clone(&session.writer))
-            .ok_or_else(|| "no active terminal session".to_string())?
-    };
-
-    let mut writer = writer
-        .lock()
-        .map_err(|_| "terminal writer lock poisoned".to_string())?;
-    writer.write_all(&data).map_err(|error| error.to_string())?;
-    writer.flush().map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-fn resize_session(
-    state: State<'_, TerminalState>,
-    id: String,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
-    let sessions_guard = state
-        .sessions
-        .lock()
-        .map_err(|_| "terminal state lock poisoned".to_string())?;
-
-    if let Some(session) = sessions_guard.get(&id) {
-        session
-            .master
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|error| error.to_string())?;
-    }
-
-    Ok(())
-}
-
-#[tauri::command]
-fn close_session(state: State<'_, TerminalState>, id: String) -> Result<(), String> {
-    let session = state
-        .sessions
-        .lock()
-        .map_err(|_| "terminal state lock poisoned".to_string())?
-        .remove(&id);
-
-    if let Some(session) = session {
-        if let Ok(mut child) = session.child.lock() {
-            let _ = child.kill();
-        }
-    }
-
-    Ok(())
-}
-
-#[tauri::command]
 fn get_link_preview(path: String) -> Result<LinkPreview, String> {
     let path = PathBuf::from(path);
     let home_dir = env::var("HOME")
@@ -502,7 +309,10 @@ fn get_link_preview(path: String) -> Result<LinkPreview, String> {
     let title = canonical_path
         .file_name()
         .and_then(|name| name.to_str())
-        .map_or_else(|| canonical_path.to_string_lossy().to_string(), String::from);
+        .map_or_else(
+            || canonical_path.to_string_lossy().to_string(),
+            String::from,
+        );
 
     if metadata.is_dir() {
         let entries = read_preview_directory_entries(&canonical_path)?;
@@ -562,7 +372,10 @@ fn get_link_preview(path: String) -> Result<LinkPreview, String> {
 fn read_preview_directory_entries(path: &Path) -> Result<Vec<String>, String> {
     let mut entries = Vec::new();
 
-    for entry in fs::read_dir(path).map_err(|error| error.to_string())?.take(8) {
+    for entry in fs::read_dir(path)
+        .map_err(|error| error.to_string())?
+        .take(8)
+    {
         let entry = entry.map_err(|error| error.to_string())?;
         let name = entry.file_name().to_string_lossy().to_string();
         let suffix = if entry.path().is_dir() { "/" } else { "" };
@@ -637,90 +450,24 @@ fn format_file_size(size: u64) -> String {
     format!("{:.1} MB", size as f64 / 1024.0 / 1024.0)
 }
 
-fn close_all_sessions(state: State<'_, TerminalState>) {
-    let sessions = state.sessions.lock().ok().map(|mut sessions| {
-        sessions
-            .drain()
-            .map(|(_, session)| session)
-            .collect::<Vec<_>>()
-    });
-
-    if let Some(sessions) = sessions {
-        for session in sessions {
-            if let Ok(mut child) = session.child.lock() {
-                let _ = child.kill();
-            }
-        }
-    }
-}
-
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(TerminalState::default())
+        .manage(host::TerminalState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_config,
             update_terminal_font_size,
             get_character_definitions,
             stage_dropped_file,
-            create_session,
-            write_to_session,
-            resize_session,
-            close_session,
+            host::create_session,
+            host::write_to_session,
+            host::resize_session,
+            host::close_session,
+            host::workspace,
             get_link_preview
         ])
-        .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                if let Some(state) = window.try_state::<TerminalState>() {
-                    close_all_sessions(state);
-                }
-            }
-        })
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
-}
-
-fn default_shell_command() -> CommandBuilder {
-    if cfg!(windows) {
-        CommandBuilder::new(env::var("SHELL").unwrap_or_else(|_| "powershell.exe".to_string()))
-    } else {
-        CommandBuilder::new_default_prog()
-    }
-}
-
-fn apply_utf8_locale_defaults(command: &mut CommandBuilder) {
-    if locale_needs_utf8_default("LANG") {
-        command.env("LANG", "en_US.UTF-8");
-    }
-
-    if locale_needs_utf8_default("LC_CTYPE") {
-        command.env("LC_CTYPE", "UTF-8");
-    }
-
-    if locale_needs_utf8_override("LC_ALL") {
-        command.env("LC_ALL", "en_US.UTF-8");
-    }
-}
-
-fn locale_needs_utf8_default(name: &str) -> bool {
-    match env::var(name) {
-        Ok(value) => is_basic_c_locale(&value),
-        Err(_) => true,
-    }
-}
-
-fn locale_needs_utf8_override(name: &str) -> bool {
-    match env::var(name) {
-        Ok(value) => is_basic_c_locale(&value),
-        Err(_) => false,
-    }
-}
-
-fn is_basic_c_locale(value: &str) -> bool {
-    let normalized = value.trim();
-    normalized.is_empty()
-        || normalized.eq_ignore_ascii_case("C")
-        || normalized.eq_ignore_ascii_case("POSIX")
 }
 
 fn sanitize_file_name(file_name: &str) -> String {

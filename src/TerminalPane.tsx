@@ -1,3 +1,4 @@
+import { slots, Sync, tabs, type Workspace } from "./workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -136,6 +137,7 @@ const defaultCharacters: Character[] = [
 ];
 
 function getCharacter(characterId: string, characters: Character[]) {
+  if (characterId === "void") return { ...spriteCharacter("void"), name: "Void" };
   return characters.find((character) => character.id === characterId) ?? characters[0];
 }
 
@@ -614,16 +616,26 @@ function TerminalSurface({
           onOutput(session.id);
         }
       });
+      if (disposed) return unlistenOutput();
       cleanupTasks.push(unlistenOutput);
 
       const unlistenExit = await listen<SessionExit>("session_exit", (event) => {
         if (event.payload.id === session.id) {
+          terminal.writeln("\r\n[Poke] ホストに再接続中…");
           onExit(session.id);
         }
       });
+      if (disposed) return unlistenExit();
       cleanupTasks.push(unlistenExit);
 
-      fitAddon.fit();
+      // display:none would make fit() report a tiny PTY to every other tmux client.
+      if (!container.offsetParent) {
+        const saved = container.style.cssText;
+        container.style.cssText = "display:block;visibility:hidden;position:absolute;inset:10px;width:auto;height:auto";
+        try { fitAddon.fit(); } finally { container.style.cssText = saved; }
+      } else {
+        fitAddon.fit();
+      }
       await invoke("create_session", {
         id: session.id,
         cols: terminal.cols,
@@ -674,7 +686,9 @@ function TerminalSurface({
     }
 
     terminal.options.fontSize = config.terminal.fontSize;
+    if (!containerRef.current?.offsetParent) return;
     requestAnimationFrame(() => {
+      if (!containerRef.current?.offsetParent) return;
       fitAddon.fit();
       void invoke("resize_session", {
         id: session.id,
@@ -705,6 +719,7 @@ function TerminalSurface({
     }
 
     requestAnimationFrame(() => {
+      if (!containerRef.current?.offsetParent) return;
       fitAddon.fit();
       terminal.focus();
       void invoke("resize_session", {
@@ -724,26 +739,23 @@ function TerminalSurface({
   );
 }
 
-export function TerminalPane() {
+function fromHost(state: Workspace, previous: TerminalSession[] = []): TerminalSession[] {
+  return tabs(state).map(({id, characterId}) => {
+    const old = previous.find(s => s.id === id);
+    return old ? { ...old, characterId } : { id, characterId, title: "shell", attention: "not_now", lastOutputAt: null };
+  });
+}
+
+export function TerminalPane({ initial }: { initial: Workspace }) {
   const nextTabIndex = useRef(2);
   const terminalRefs = useRef(new Map<string, Terminal>());
   const dragPreviewRef = useRef<HTMLElement | null>(null);
   const switchOverlayTimerRef = useRef<number | null>(null);
   const [config, setConfig] = useState<AppConfig>(defaultAppConfig);
   const [characters, setCharacters] = useState<Character[]>(defaultCharacters);
-  const initialSession = useMemo<TerminalSession>(
-    () => ({
-      id: crypto.randomUUID(),
-      title: "shell",
-      attention: "not_now",
-      characterId: getNextCharacterId(),
-      lastOutputAt: null
-    }),
-    []
-  );
-  const [sessions, setSessions] = useState<TerminalSession[]>([initialSession]);
-  const [tabOrder, setTabOrder] = useState<string[]>([initialSession.id]);
-  const [activeSessionId, setActiveSessionId] = useState(initialSession.id);
+  const [sessions, setSessions] = useState<TerminalSession[]>(() => fromHost(initial));
+  const [tabOrder, setTabOrder] = useState(initial.order);
+  const [activeSessionId, setActiveSessionId] = useState(initial.order[0]);
   const [pickerSessionId, setPickerSessionId] = useState<string | null>(null);
   const [closeConfirmSessionId, setCloseConfirmSessionId] = useState<string | null>(null);
   const [draggingSessionId, setDraggingSessionId] = useState<string | null>(null);
@@ -755,7 +767,25 @@ export function TerminalPane() {
   const activeSession =
     sessions.find((session) => session.id === activeSessionId) ?? sessions[0];
   const activeCharacter = getCharacter(activeSession.characterId, characters);
-  const canCreateSession = sessions.length < characters.length;
+  const canCreateSession = sessions.length < slots.length &&
+    characters.some(c => !sessions.some(s => s.characterId === c.id));
+  const [sync] = useState(() => new Sync(initial, state => {
+    setPickerSessionId(null);
+    setCloseConfirmSessionId(null);
+    setDraggingSessionId(null);
+    setSessions(previous => fromHost(state, previous));
+    setTabOrder(state.order);
+    setActiveSessionId(id => state.order.includes(id) ? id : state.order[0]);
+  }, message => { document.title = message ? "Poke · " + message : "Poke"; }));
+
+  useEffect(() => {
+    sync.changed(tabOrder.map(id => ({ id, characterId: sessionsById.get(id)!.characterId })));
+  }, [sync, sessionsById, tabOrder]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void sync.poll(), 2000);
+    return () => window.clearInterval(timer);
+  }, [sync]);
 
   const removeDragPreview = useCallback(() => {
     dragPreviewRef.current?.remove();
@@ -829,7 +859,7 @@ export function TerminalPane() {
   useEffect(() => {
     void invoke<ExternalCharacterDefinitions>("get_character_definitions")
       .then((definitions) => {
-        setCharacters(withExternalCharacterDefinitions(defaultCharacters, definitions));
+        setCharacters(withExternalCharacterDefinitions(defaultCharacters, definitions).filter(c => defaultCharacters.some(b => b.id === c.id)));
       })
       .catch((error: unknown) => {
         console.error("Failed to load character definitions", error);
@@ -1015,7 +1045,7 @@ export function TerminalPane() {
     const index = nextTabIndex.current;
     nextTabIndex.current += 1;
     const session: TerminalSession = {
-      id: crypto.randomUUID(),
+      id: slots.find(id => !sessionsById.has(id))!,
       title: `shell ${index}`,
       attention: "not_now",
       characterId: getNextCharacterId(sessions, characters),
@@ -1039,7 +1069,7 @@ export function TerminalPane() {
 
     if (remainingSessions.length === 0) {
       const session: TerminalSession = {
-        id: crypto.randomUUID(),
+        id: sessionId,
         title: "shell",
         attention: "not_now",
         characterId: getNextCharacterId([], characters),
