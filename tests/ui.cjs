@@ -124,21 +124,30 @@ const viewportState=await page.evaluate(async()=>{
   viewport.dispatchEvent(new Event('resize'))
   await frame()
   const startupTop=document.body.style.top
-  const touch=new Touch({identifier:1,target:active.el,clientX:100,clientY:100})
-  active.el.dispatchEvent(new TouchEvent('touchstart',{touches:[touch],bubbles:true}))
-  active.el.dispatchEvent(new TouchEvent('touchend',{changedTouches:[touch],bubbles:true}))
+  function tapRow(row){
+    const terminal=active.t
+    const screen=terminal.element.querySelector('.xterm-screen').getBoundingClientRect()
+    const touch=new Touch({identifier:1,target:active.el,clientX:screen.left+5,clientY:screen.top+(row+.5)*screen.height/terminal.rows})
+    active.el.dispatchEvent(new TouchEvent('touchstart',{touches:[touch],bubbles:true,cancelable:true}))
+    return active.el.dispatchEvent(new TouchEvent('touchend',{changedTouches:[touch],bubbles:true,cancelable:true}))
+  }
+  const {baseY,cursorY,viewportY}=active.t.buffer.active
+  const inputRow=baseY+cursorY-viewportY
+  tapRow(inputRow)
   await frame()
-  return [startupTop,document.body.style.top,document.activeElement===active.t.textarea]
+  const focusedTop=document.body.style.top
+  const inputFocused=document.activeElement===active.t.textarea
+  const outputTapAllowsMouse=tapRow(inputRow===0?1:0)
+  const outputKeepsFocus=document.activeElement===active.t.textarea
+  tapRow(inputRow)
+  document.querySelector('#keys button').click()
+  const shortcutKeepsFocus=document.activeElement===active.t.textarea
+  tapRow(inputRow)
+  document.querySelector('header').click()
+  return [startupTop,focusedTop,inputFocused,outputTapAllowsMouse,outputKeepsFocus,
+    shortcutKeepsFocus,document.activeElement===active.t.textarea]
 })
-assert.deepEqual(viewportState,['0px','50px',true])
-assert.deepEqual(await page.evaluate(()=>{
-  const textarea=active.t.textarea
-  const tap=selector=>document.querySelector(selector).click()
-  tap('#keys button')
-  const shortcutKeepsFocus=document.activeElement===textarea
-  tap('header')
-  return [shortcutKeepsFocus,document.activeElement===textarea]
-}),[true,false])
+assert.deepEqual(viewportState,['0px','50px',true,false,false,false,false])
 
 assert.deepEqual(errors,[])
 console.log('PASS')

@@ -351,6 +351,15 @@ document.addEventListener('keydown',e=>{
   else return
   e.preventDefault()
 },true)
+function isCursorRow(terminal, finger){
+  const screen=terminal.element.querySelector('.xterm-screen').getBoundingClientRect()
+  const {baseY,cursorY,viewportY}=terminal.buffer.active
+  const row=baseY+cursorY-viewportY
+  const cellHeight=screen.height/terminal.rows
+  const top=screen.top+row*cellHeight
+  return row>=0&&row<terminal.rows&&finger.clientX>=screen.left&&finger.clientX<screen.right&&
+    finger.clientY>=top&&finger.clientY<top+cellHeight
+}
 function enableTouchScroll(s){
   let gesture
   s.el.addEventListener('touchstart',event=>{
@@ -387,8 +396,14 @@ function enableTouchScroll(s){
     if(!tap||tap.scrolling||event.touches.length||active!==s||!s.t.textarea)return
     const [finger]=event.changedTouches
     if(Math.abs(finger.clientX-tap.x)>=12||Math.abs(finger.clientY-tap.y)>=12)return
-    s.t.textarea.focus({preventScroll:true})
-  },{passive:true})
+    if(isCursorRow(s.t,finger)){
+      s.t.focus()
+    }else{
+      // Cancel the synthetic mouse event that would focus xterm again.
+      event.preventDefault()
+      s.t.blur()
+    }
+  },{passive:false})
   s.el.addEventListener('touchcancel',()=>{gesture=undefined})
 }
 function add(name){
@@ -433,7 +448,8 @@ for(const [key,value] of Object.entries(keys)){
     if(!active)return
     if(typeof value==='number')resizeFont(value)
     else active.t.input(value,true)
-    active.t.focus()
+    if(globalThis.navigator?.maxTouchPoints>0)active.t.blur()
+    else active.t.focus()
   }
   $('keys').append(b)
 }
@@ -472,7 +488,7 @@ document.addEventListener('pointerdown',event=>{
 })
 document.addEventListener('click',event=>{
   if(!globalThis.navigator?.maxTouchPoints||document.activeElement!==active?.t.textarea)return
-  if(event.target.closest('#screenArea,button,dialog,a,input,textarea'))return
+  if(event.target.closest('#screenArea'))return
   active.t.textarea.blur()
 })
 document.onvisibilitychange=()=>{if(!document.hidden){layout();check();reportFocus()}}
