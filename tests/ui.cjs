@@ -5,7 +5,7 @@ try{
 const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true})
 const errors=[]
 page.on('pageerror',e=>{errors.push(e);console.log(e.message)})
-await page.addInitScript(()=>{Math.random=()=>0;window.WebSocket=class{readyState=1;send(){}close(){}}})
+await page.addInitScript(()=>{Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
 let state={revision:0}
 await page.route('**/workspace',r=>{
  if(r.request().method()==='PUT'){
@@ -31,6 +31,17 @@ await page.route('https://poke.test/**', route => {
 await page.goto('https://poke.test/')
 page.setDefaultTimeout(2500)
 await page.tap('#plus')
+const key=text=>page.locator('#keys button').getByText(text,{exact:true})
+const shift=page.locator('#shift')
+await shift.tap()
+assert.equal(await shift.getAttribute('aria-pressed'),'true')
+await key('Tab').tap()
+assert.equal(await shift.getAttribute('aria-pressed'),'false')
+await key('Tab').tap()
+await shift.tap()
+await key('↑').tap()
+assert.deepEqual(await page.evaluate(()=>terminalInputs.filter(data=>data!=='\x1b[I')),['\x1b[Z','\t','\x1b[1;2A'])
+
 await page.tap('.tab:first-child .label')
 assert.equal(await page.locator('.tab-switch-overlay').count(),1)
 await page.waitForTimeout(650)

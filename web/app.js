@@ -258,7 +258,7 @@ function buildTab(s){
   b.onpointerup=b.onpointercancel=()=>button.classList.remove('drag')
   paint(s)
 }
-let active,ctrl=false
+let active,ctrl=false,shift=false
 function fit(){
   if(!active)return
   active.fit.fit()
@@ -272,6 +272,7 @@ function reportFocus(){
 }
 function select(s){
   const prev=active
+  if(shift&&prev!==s)setShift(false)
   active=s
   if(prev&&prev!==s&&sessions.includes(prev))attention(prev)
   attention(s)
@@ -356,16 +357,38 @@ function add(name){
   $('tabs').append(button)
   sessions.push(s)
   t.onData(data=>{
+    if(shift){
+      setShift(false)
+      data=shiftedKeys.get(data)??data
+    }
     if(ctrl&&data.length===1){data=String.fromCharCode(data.toUpperCase().charCodeAt(0)&31);toggle()}
     if(s.ws?.readyState===1)for(const part of data.match(/[\s\S]{1,4000}/gu)||[])s.ws.send(JSON.stringify({data:part}))
   })
   select(s);connect(s)
   $('plus').disabled=!unused().length
 }
+// Terminal sequences for the navigation keys used with the on-screen Shift.
+const shiftedKeys=new Map([
+  ['\t','\x1b[Z'],
+  ['\x1b[A','\x1b[1;2A'],['\x1b[B','\x1b[1;2B'],
+  ['\x1b[C','\x1b[1;2C'],['\x1b[D','\x1b[1;2D'],
+  ['\x1bOA','\x1b[1;2A'],['\x1bOB','\x1b[1;2B'],
+  ['\x1bOC','\x1b[1;2C'],['\x1bOD','\x1b[1;2D'],
+  ['\r','\x1b[13;2u']
+])
+function setShift(enabled){
+  shift=enabled
+  $('shift').classList.toggle('active',shift)
+  $('shift').setAttribute('aria-pressed',String(shift))
+}
 function toggle(){ctrl=!ctrl;$('ctrl').classList.toggle('active',ctrl)}
-for(const [key,value] of Object.entries({Esc:'\x1b',Tab:'\t',Ctrl:toggle,'↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','^C':'\x03',Codex:'codex','−':-1,'＋':1})){
+for(const [key,value] of Object.entries({Esc:'\x1b',Tab:'\t',Ctrl:toggle,'↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','^C':'\x03',Shift:()=>setShift(!shift),'−':-1,'＋':1})){
   const b=document.createElement('button');b.textContent=key
   if(key==='Ctrl')b.id='ctrl'
+  if(key==='Shift'){
+    b.id='shift'
+    b.setAttribute('aria-pressed','false')
+  }
   b.onpointerdown=e=>e.preventDefault()
   b.onclick=()=>{
     if(!active)return
