@@ -143,7 +143,12 @@ section .xterm{height:100%}
 #picker{max-width:calc(100vw - 40px);max-height:calc(100dvh - 40px);margin:auto}
 #picker::backdrop{background:rgba(6,10,7,.32)}
 #picker button{border-radius:0;white-space:normal;box-shadow:none}
-#picker .picker-close{padding:0}
+#picker .picker-close{
+  display:grid;
+  place-items:center;
+  padding:0;
+  line-height:1;
+}
 #picker .picker-row>i{height:32px}
 .character-picker {
   width: min(390px, 100%);
@@ -308,7 +313,6 @@ section .xterm{height:100%}
   max-height:var(--close-max-height);
   overflow:auto;
 }
-#picker.close-confirm .picker-close,
 #picker.close-confirm .close-confirm-action{
   display:block;
   padding:0;
