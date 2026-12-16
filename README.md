@@ -1,8 +1,12 @@
 # Poke Client
 
+[開発再開ガイド](docs/resume.md) · [Configuration](docs/configuration.md) · [Original desktop Poke](https://github.com/hayashikentaro/poke/tree/main)
+
+This branch builds the macOS client. The PWA host is maintained separately. On a fresh host, sign in through the PWA first to create the shared workspace before connecting this app.
+
 <img src="src-tauri/icons/icon.png" alt="Poke icon" width="128" height="128" />
 
-Poke is a desktop terminal for people who run multiple AI agent CLIs and shell sessions in parallel.
+Poke Client is a macOS terminal for people who run multiple AI agent CLIs and shell sessions in parallel.
 
 Each terminal tab has a character and color. The goal is not decoration for its own sake: the character gives each session a recognizable face, and the color gives the terminal a quick visual identity. Together they make it easier to tell sessions apart, avoid selecting the wrong tab, and keep track of concurrent agent work.
 
@@ -74,17 +78,17 @@ The original standalone terminal remains on the main branch.
 - Lightweight attention state for quiet background sessions
 - Character picker and external character customization
 - Drag-and-drop tab reordering
-- Clickable terminal links for web URLs, localhost URLs, `file://` URLs, absolute paths, and `~/` paths
-- Local file hover previews for images, text-like files, and directories under your home directory
+- Clickable web links. Local mode also supports localhost URLs, `file://` URLs, absolute paths, and `~/` paths
+- Local mode supports file drops and hover previews for images, text files and directories under your home directory
 - Runtime terminal font size changes with `Command + +` and `Command + -`
 
-Poke does not currently implement AI itself. It is meant to help humans operate AI agent CLIs and normal shells more safely in parallel. Notifications, command palette, and settings UI are intentionally not implemented yet.
+Poke does not currently implement AI itself. It is meant to help humans operate AI agent CLIs and normal shells more safely in parallel. Connection preferences are available with Command-comma. Notifications and a command palette are not implemented.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 20.19+ or 22.12+
 - Rust and Cargo
-- Platform-specific Tauri prerequisites for your operating system
+- macOS, Xcode command line tools and a configured Poke host
 
 On macOS, verify the required tools first:
 
@@ -117,7 +121,7 @@ xcode-select --install
 ## Install
 
 ```sh
-npm install
+npm ci
 ```
 
 ## Run in development
@@ -150,8 +154,8 @@ In the app window, verify:
 - Clicking a character opens the character picker.
 - A non-active tab switches to the `needs_you` sprite after 5 seconds without output.
 - Activating a `needs_you` tab resets it to the idle sprite.
-- Terminal output links open for `https://example.com`, `localhost:1420`, `file:///Users/...`, absolute paths, and `~/...` paths.
-- Hovering local file links shows a preview for text files, images, and directories.
+- In localhost mode, terminal output links open for `https://example.com`, `localhost:1420`, `file:///Users/...`, absolute paths, and `~/...` paths.
+- In localhost mode, hovering local file links shows a preview for text files, images, and directories.
 - Resizing the window keeps the terminal usable.
 - Reopening the app restores the host tabs and reattaches to their shells.
 
@@ -166,11 +170,3 @@ Poke creates editable runtime settings under:
 ```
 
 See [Configuration](docs/configuration.md) for how to edit terminal settings, character names, character colors, and character images.
-
-## Frontend-only development
-
-```sh
-npm run dev
-```
-
-The Vite server alone cannot load the workspace. Use the Tauri app above.

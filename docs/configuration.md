@@ -84,8 +84,6 @@ Color values must be hex colors such as `#201326`.
 
 For built-in character folders, fields can be omitted. Missing values fall back to the built-in defaults.
 
-For newly added character folders, `character.json` is required.
-
 ### Images
 
 Poke looks for these image files in each character folder:
@@ -105,51 +103,22 @@ Expected format:
 
 For built-in characters, image files are optional. If an image is missing, Poke uses the bundled fallback image for that character.
 
-For newly added characters, missing images fall back to the built-in fallback character images.
+## Shared character IDs
 
-## Adding A Character
+The picker uses Mugi, Rune, Kiku, Sora, Nagi, Yuzu, Haru and Kiri. The host
+keeps a ninth compatibility ID, `void`, for previously saved workspaces. New
+tabs pick an unused standard character at random. Adding a folder does not
+extend this list. Local names, images and theme overrides stay on this Mac.
+Only the ID assigned to a session is shared. The `_load_failed` folder is a
+fallback for failed definitions, separate from the shared list.
 
-Create a new folder under `characters/`:
+## Connection settings
 
-```text
-characters/
-  tomo/
-    character.json
-    icon_32x32.png
-    idle_32x32_6f.png
-    needs_you_32x32_8f.png
-```
-
-Example `character.json`:
-
-```json
-{
-  "id": "tomo",
-  "name": "Tomo",
-  "primary": "#8fd7ff",
-  "terminalBackground": "#14222a"
-}
-```
-
-Restart Poke. The new character becomes available for new tabs and in the character picker.
-
-Poke currently limits the number of open tabs to the number of loaded characters.
-
-## Load-Failure Character
-
-Poke creates a special fallback setting:
-
-```text
-characters/
-  _load_failed/
-    character.json
-```
-
-This setting is used when an external character folder cannot be loaded as a normal character. The default failed-load character is `Void`.
-
-If multiple folders fail to load, Poke creates separate runtime entries such as `Void A` and `Void B` so each failed folder remains visible.
-
-You can edit `_load_failed/character.json` to change the fallback name and colors.
+Use Command-comma to select the server. The last successful endpoint, public
+CA and automatic connection choice are kept in the WebView profile. The local
+host reads its password from its private installation. Remote auto-connect
+uses the macOS Keychain service `com.poke.hostclient.connection`. Do not put
+credentials in `config.json` or `character.json`.
 
 ## Notes
 
