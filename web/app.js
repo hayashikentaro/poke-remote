@@ -213,7 +213,7 @@ function buildTab(s){
   s.close.textContent='x';s.close.onclick=()=>requestClose(s)
   function activate(){
     const editing=document.activeElement===active?.t.textarea
-    select(s);flash(s)
+    select(s);reportFocus();flash(s)
     if(editing||matchMedia('(pointer:fine)').matches)s.t.focus()
   }
   s.face.onclick=()=>{if(active===s){flash(s);choose(s)}else activate()}
@@ -245,6 +245,12 @@ function fit(){
   if(!active)return
   active.fit.fit()
   if(active.ws?.readyState===1)active.ws.send(JSON.stringify({cols:active.t.cols,rows:active.t.rows}))
+}
+// FocusIn makes tmux use this client even if its PTY dimensions did not change.
+function reportFocus(){
+  if(!document.hidden && active?.ws?.readyState===1){
+    active.ws.send(JSON.stringify({data:'\x1b[I'}))
+  }
 }
 function select(s){
   const prev=active
@@ -366,5 +372,9 @@ function layout(){
   requestAnimationFrame(fit)
 }
 visualViewport.onresize=visualViewport.onscroll=layout
-document.onvisibilitychange=()=>{if(!document.hidden){layout();check()}}
+globalThis.onfocus=reportFocus
+document.addEventListener('pointerdown',event=>{
+  if(active?.el.contains(event.target))reportFocus()
+})
+document.onvisibilitychange=()=>{if(!document.hidden){layout();check();reportFocus()}}
 layout();check()
