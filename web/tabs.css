@@ -103,19 +103,18 @@ nav::-webkit-scrollbar{display:none}
 .tab button:active{box-shadow:none;background:var(--hover)}
 #status{width:44px;margin-left:auto;color:var(--ink)}
 #status:disabled{cursor:default;opacity:1}
-#status::after{content:'↻';font-size:20px}
-#status[data-connection="online"]::after,
-#status[data-connection="connecting"]::after{
+#status::after{
   content:'';
   width:9px;
   height:9px;
   border-radius:50%;
-  background:#82d9a2;
+  background:#a46031;
 }
-#status[data-connection="connecting"]::after{
-  background:#e6bb71;
+#status[data-connection="online"]::after{
+  background:#82d9a2;
   animation:connection-pulse 3.6s ease-in-out infinite;
 }
+#status[data-connection="connecting"]::after{background:#e6bb71}
 @keyframes connection-pulse{
   0%,100%{opacity:1}
   50%{opacity:.3}
@@ -131,7 +130,7 @@ main{overflow:hidden}
 .tab:not(.active) .close{display:none}
 }
 @media(max-height:430px){.tab{height:36px}}
-@media(prefers-reduced-motion:reduce){.tab-switch-overlay{display:none}.sprite-icon,#status[data-connection="connecting"]::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.tab-switch-overlay{display:none}.sprite-icon,#status[data-connection="online"]::after{animation:none}}
 
 
 body{font-family:"Poke PixelMplus","Bizin Gothic",monospace;font-size:16px;font-synthesis:none;-webkit-font-smoothing:antialiased}
