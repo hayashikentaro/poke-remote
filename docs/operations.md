@@ -54,10 +54,13 @@ Client起動前に同名ジョブが登録済みなら、Clientは所有権を�
 2. Macで `printf 'https://%s:8843/\n' "$(ipconfig getifaddr en0)"` を実行し、表示されたURLを同じLANのSafariで開く。
 3. 共有メニューの「ホーム画面に追加」で「ウェブアプリとして開く」を有効にする。ホーム画面から開き、Macで管理する `private/password.txt` のパスワードを入力する。鍵・パスワードファイルを配布しない。
 
+ホーム画面でPokeの画像が表示されない場合は、iPadとiPhoneで動作確認済みの[アイコン埋め込みWebクリップ手順](resume.md#ipadiphoneのホーム画面アイコン)を使う。
+
 Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4アドレスまたは証明書に含まれる `.local` 名、ポート8843、公開CA、パスワードを指定する。IPを直接指定すると同じMacでもリモート扱いになる。
 
 ## メンテナンス
 
+- **閉じたタブが復帰する**　`launchctl list local.poke.pwa` で統合版の `server/run.sh` が稼働しているか確認する。Mac版は `/Applications/Poke Client.app` から起動し、iPad・iPhoneはPokeを開き直す。旧版からの切り替え手順は[移行ガイド](migration.md)を参照。
 - **パスワード変更**　ジョブ稼働中に `env/bin/python tools/change_password.py` を実行し、Macの非表示ダイアログで2回入力する。サーバーを再起動し、ログインを確認する。失敗時には旧ファイルへの復旧を試みる。PWAは再ログインし、リモートClientの保存パスワードも更新する。
 - **接続が切れた**　Cookieの期限は30日。プロセス再起動で認証トークンが変わるため期限内でも再ログインが必要。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、en0のアドレスを確認する。
 - **IP変更・有効期限切れ**　証明書は365日有効。停止後に `private/` を保護して退避し、serverディレクトリで `bash certificates.sh` を実行するとCAとパスワードも更新される。新しい公開CAを各端末へ配布し、古い信頼設定を削除する。既存のworkspace.jsonは残す。
