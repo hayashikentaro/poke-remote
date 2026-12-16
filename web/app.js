@@ -287,7 +287,11 @@ function select(s){
     a.button.classList.toggle('active',a===s)
   }
   $('status').dataset.online=s.ws?.readyState===1
-  s.button.scrollIntoView({inline:'nearest',block:'nearest'})
+  const nav=$('tabs')
+  const visible=nav.getBoundingClientRect()
+  const tab=s.button.getBoundingClientRect()
+  if(tab.left<visible.left)nav.scrollLeft+=tab.left-visible.left
+  if(tab.right>visible.right)nav.scrollLeft+=tab.right-visible.right
   $('status').textContent=s.ws?.readyState===1?'接続中':'再接続'
   fit()
 }
@@ -356,6 +360,15 @@ function enableTouchScroll(s){
     const sequence=delta>0?'\x1b[997~':'\x1b[998~'
     s.ws.send(JSON.stringify({data:sequence.repeat(steps)}))
   },{capture:true,passive:false})
+  s.el.addEventListener('touchend',event=>{
+    const tap=gesture
+    gesture=undefined
+    if(!tap||tap.scrolling||event.touches.length||active!==s||!s.t.textarea)return
+    const [finger]=event.changedTouches
+    if(Math.abs(finger.clientX-tap.x)>=12||Math.abs(finger.clientY-tap.y)>=12)return
+    s.t.textarea.focus({preventScroll:true})
+  },{passive:true})
+  s.el.addEventListener('touchcancel',()=>{gesture=undefined})
 }
 function add(name){
   if(!name){
@@ -436,12 +449,25 @@ $('auth').onsubmit=async e=>{
   if(!r.ok){$('error').textContent='パスワードを確認してください';return}
   $('pw').value='';$('login').close();check()
 }
+let layoutFrame
 function layout(){
-  document.body.style.height=visualViewport.height+'px'
-  document.body.style.top=visualViewport.offsetTop+'px'
-  requestAnimationFrame(fit)
+  if(layoutFrame!==undefined)return
+  layoutFrame=requestAnimationFrame(()=>{
+    layoutFrame=undefined
+    const viewport=globalThis.visualViewport
+    const height=viewport?.height||window.innerHeight
+    const editing=document.activeElement?.matches('input,textarea')
+    const keyboardVisible=viewport&&editing&&height<document.documentElement.clientHeight-1
+    document.body.style.height=height+'px'
+    document.body.style.top=(keyboardVisible ? viewport.offsetTop : 0)+'px'
+    fit()
+  })
 }
-visualViewport.onresize=visualViewport.onscroll=layout
+if(globalThis.visualViewport)visualViewport.onresize=visualViewport.onscroll=layout
+globalThis.addEventListener?.('pageshow',layout)
+globalThis.addEventListener?.('resize',layout)
+document.addEventListener('focusin',layout)
+document.addEventListener('focusout',layout)
 globalThis.onfocus=reportFocus
 document.addEventListener('pointerdown',event=>{
   if(active?.el.contains(event.target))reportFocus()

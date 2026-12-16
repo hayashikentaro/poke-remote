@@ -94,6 +94,22 @@ assert.ok(state.close)
 assert.equal(await page.locator('.tab').count(),1)
 await page.evaluate(async()=>{for(let i=0;i<20;i++)await check()})
 assert.equal(await page.locator('.tab').count(),1)
+const viewportState=await page.evaluate(async()=>{
+  const viewport=visualViewport
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+  Object.defineProperty(viewport,'offsetTop',{value:50})
+  Object.defineProperty(viewport,'height',{value:document.documentElement.clientHeight-150})
+  active.t.textarea.blur()
+  viewport.dispatchEvent(new Event('resize'))
+  await frame()
+  const startupTop=document.body.style.top
+  const touch=new Touch({identifier:1,target:active.el,clientX:100,clientY:100})
+  active.el.dispatchEvent(new TouchEvent('touchstart',{touches:[touch],bubbles:true}))
+  active.el.dispatchEvent(new TouchEvent('touchend',{changedTouches:[touch],bubbles:true}))
+  await frame()
+  return [startupTop,document.body.style.top,document.activeElement===active.t.textarea]
+})
+assert.deepEqual(viewportState,['0px','50px',true])
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
