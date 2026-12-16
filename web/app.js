@@ -182,11 +182,35 @@ function choose(s){
 }
 function requestClose(s){
   const d=modal('CLOSE TAB',true)
-  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">タブを閉じますか？ Macのtmuxは継続します。</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
+  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
   sprite(d.querySelector('i'),labels[s.name],s.waiting)
   d.querySelector('.close-confirm-cancel').onclick=()=>d.close()
   const ok=d.querySelector('.close-confirm-danger')
-  ok.onclick=()=>{d.close();detach(s)}
+  ok.onclick=async()=>{
+    if(ok.disabled)return
+    if(syncing||dirty||revision===null){
+      alert('同期が完了してからもう一度お試しください。')
+      return
+    }
+    ok.disabled=true
+    syncing=true
+    try{
+      const response=await fetch('/workspace',{
+        method:'PUT',signal:AbortSignal.timeout(8000),
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({revision,close:s.name})
+      })
+      if(!response.ok&&response.status!==409)throw Error('HTTP '+response.status)
+      applyWorkspace(await response.json())
+      if(response.status===409)alert('別の端末でタブが変更されたため終了を中止しました。')
+    }catch{
+      alert('終了を確認できません。接続とタブの状態を確認してください。')
+    }finally{
+      ok.disabled=false
+      syncing=false
+      check()
+    }
+  }
   d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}}
   d.showModal()
 }
@@ -196,12 +220,6 @@ function removeTab(s){
   const ws=s.ws;s.ws=null;ws?.close()
   clearTimeout(s.timer);s.t.dispose();s.button.remove();s.el.remove()
   return i
-}
-function detach(s){
-  const i=removeTab(s)
-  if(!sessions.length)add()
-  else if(s===active)select(sessions[Math.min(i,sessions.length-1)])
-  $('plus').disabled=!unused().length;save()
 }
 function buildTab(s){
   const {button}=s

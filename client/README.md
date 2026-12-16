@@ -62,8 +62,7 @@ remote-style authentication against an already running local host. Use
 Each tab attaches to a named tmux session through WSS. The host owns tab order,
 open tabs and character assignments. Selecting a different character preserves the
 shell. Changes on other devices arrive on the next two-second poll. A conflicting
-save reloads the host version. Closing a tab hides it on all clients. Closing the
-window also stops a host launched by this client. Neither operation kills the tmux session.
+save reloads the host version. Confirming a tab close ends its tmux session on all clients. The last tab reconnects to a fresh shell. Closing the window stops a host launched by this client and preserves tmux sessions.
 Input during an outage is discarded. Font size and active tab are local.
 
 Build a standalone Mac app with `npm run tauri build -- --bundles app`.
@@ -149,7 +148,7 @@ In the app window, verify:
 - Command output appears in the terminal.
 - The `+` button opens another terminal tab.
 - Switching tabs preserves each terminal buffer.
-- Closing a tab removes it on both devices while its shell continues.
+- Confirming a tab close ends its shell on both devices.
 - Tabs show character sprites.
 - Clicking a character opens the character picker.
 - A non-active tab switches to the `needs_you` sprite after 5 seconds without output.

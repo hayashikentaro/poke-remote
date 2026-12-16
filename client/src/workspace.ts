@@ -5,7 +5,7 @@ type Response = { state: Workspace; conflict: boolean };
 export type Tab = { id: string; characterId: string };
 export const slots = "mugi sora yuzu nagi haru kiri rune void kiku".split(" ");
 
-export async function exchange(update: Workspace | null = null) {
+export async function exchange(update: Workspace | {revision: number; close: string} | null = null) {
   const result = await invoke<Response>("workspace", { update });
   return validate(result);
 }
@@ -54,25 +54,43 @@ export class Sync {
     void this.poll();
   }
 
+  private closing?: string;
+
+  close(id: string) {
+    if (this.closing) return;
+    this.closing = id;
+    void this.poll();
+  }
+
   async poll() {
     if (this.busy) return;
     this.busy = true;
     try {
       do {
         const next = this.pending;
-        const { state, conflict } = await exchange(next ? encode(this.base, next) : null);
+        const closing = next ? undefined : this.closing;
+        const update = next ? encode(this.base, next) : null;
+        const result = closing
+          ? await exchange({revision: this.base.revision, close: closing})
+          : await exchange(update);
+        const {state, conflict} = result;
         if (this.stopped) return;
-        if (conflict || (!next && !this.pending && state.revision !== this.base.revision)) {
+        if (closing || conflict || (!next && !this.pending && state.revision !== this.base.revision)) {
           this.current = JSON.stringify(tabs(state));
           this.pending = undefined;
+          this.closing = undefined;
           this.apply(state);
           if (conflict) window.alert("別の端末でタブが変更されました。ホストの状態を反映しました。");
         }
         if (next === this.pending) this.pending = undefined;
         if (next || !this.pending) this.base = state;
         this.report("");
-      } while (this.pending);
+      } while (this.pending || this.closing);
     } catch {
+      if (this.closing) {
+        this.closing = undefined;
+        window.alert("終了を確認できません。接続とタブの状態を確認してください。");
+      }
       this.report(this.pending ? "タブの保存を再試行中" : "ホストに再接続中");
     } finally {
       this.busy = false;

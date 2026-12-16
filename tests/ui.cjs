@@ -8,7 +8,17 @@ page.on('pageerror',e=>{errors.push(e);console.log(e.message)})
 await page.addInitScript(()=>{Math.random=()=>0;window.WebSocket=class{readyState=1;send(){}close(){}}})
 let state={revision:0}
 await page.route('**/workspace',r=>{
- if(r.request().method()==='PUT')state={...r.request().postDataJSON(),revision:state.revision+1}
+ if(r.request().method()==='PUT'){
+   const update=r.request().postDataJSON()
+   if(update.close){
+     assert.equal(update.revision,state.revision)
+     assert.ok(state.order.includes(update.close))
+     update.order=state.order.filter(name=>name!==update.close)
+     if(!update.order.length)update.order=[update.close]
+     update.labels=state.labels
+   }
+   state={...update,revision:state.revision+1}
+ }
  return r.fulfill({json:state})
 })
 await page.route('https://poke.test/**', route => {
@@ -53,6 +63,8 @@ await page.keyboard.press('Escape')
 assert.equal(await page.locator('.tab').count(),2)
 await page.tap('.active .close')
 await page.tap('.close-confirm-danger')
+await page.waitForSelector('#picker[open]',{state:'hidden'})
+assert.ok(state.close)
 assert.equal(await page.locator('.tab').count(),1)
 await page.evaluate(async()=>{for(let i=0;i<20;i++)await check()})
 assert.equal(await page.locator('.tab').count(),1)

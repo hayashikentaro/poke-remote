@@ -25,6 +25,7 @@ async def login(req):
     res.set_cookie('__Host-poke',token,secure=True,httponly=True,samesite='Strict',max_age=2592000)
     return res
 
+tmux_socket = 'poke-pwa'
 slots = 'mugi sora yuzu nagi haru kiri rune void kiku'.split()
 state_file = root / 'private/workspace.json'
 
@@ -39,25 +40,43 @@ def valid_state(data):
             and isinstance(order, list) and 0 < len(order) <= len(slots)
             and all(v in slots for v in order) and len(set(order)) == len(order))
 
-def store_state(data):
+def end_session(name):
+    # Exact matching prevents tmux from expanding a prefix to a different session.
+    result = subprocess.run(
+        ['tmux', '-L', tmux_socket, 'kill-session', '-t', '=' + name],
+        capture_output=True, text=True, timeout=3, env={**os.environ, 'LC_ALL': 'C'})
+    missing = result.stderr.startswith(("can't find session:", "no server running on ")) or (
+        result.stderr.startswith("error connecting to ") and "No such file or directory" in result.stderr)
+    if result.returncode and not missing:
+        raise web.HTTPServiceUnavailable(text='tmux session could not be closed')
+
+
+def store_state(data, closing=None):
     tmp = state_file.with_suffix('.tmp')
     with tmp.open('w') as out:
         os.fchmod(out.fileno(), 0o600)
         json.dump(data, out)
         out.flush()
         os.fsync(out.fileno())
+    if closing:
+        end_session(closing)
     tmp.replace(state_file)
 
 async def workspace(req):
     if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
         raise web.HTTPUnauthorized()
     incoming = None
+    closing = None
     if req.method == 'PUT':
         try:
             incoming = await req.json()
         except ValueError:
             raise web.HTTPBadRequest()
-        if not valid_state(incoming):
+        if isinstance(incoming, dict) and set(incoming) == {'revision', 'close'}:
+            closing = incoming['close']
+            if closing not in slots or type(incoming['revision']) is not int:
+                raise web.HTTPBadRequest()
+        elif not valid_state(incoming):
             raise web.HTTPBadRequest()
     # No awaits between revision check and atomic replacement (single event loop).
     current = json.loads(state_file.read_text()) if state_file.exists() else {'revision':0}
@@ -65,6 +84,13 @@ async def workspace(req):
     if incoming is not None:
         if incoming['revision'] != current['revision']:
             status = 409
+        elif closing:
+            if closing not in current.get('order', []):
+                raise web.HTTPBadRequest()
+            # The final slot reconnects to a new shell after tmux closes its PTY.
+            order = [name for name in current['order'] if name != closing]
+            current = dict(current, revision=current['revision'] + 1, order=order or [closing])
+            store_state(current, closing)
         else:
             current = dict(revision=current['revision']+1, labels=incoming['labels'], order=incoming['order'])
             store_state(current)
@@ -78,11 +104,20 @@ async def terminal(req):
         raise web.HTTPBadRequest()
     ws = web.WebSocketResponse(heartbeat=20,max_msg_size=65536)
     await ws.prepare(req)
+    # A stale client may reconnect before its next workspace poll.
+    # New tabs may attach just before the PUT that adds them.
+    for _ in range(20):
+        if state_file.exists() and name in json.loads(state_file.read_text())['order']:
+            break
+        await asyncio.sleep(0.05)
+    else:
+        await ws.close(code=1008)
+        return ws
     pid, fd = pty.fork()
     if not pid:
         os.environ['TERM']='xterm-256color'
         os.chdir(root.parent.parent)
-        os.execvp('tmux',['tmux','-L','poke-pwa','new-session','-A','-s',name])
+        os.execvp('tmux',['tmux','-L',tmux_socket,'new-session','-A','-s',name])
     loop = asyncio.get_running_loop()
     async def output():
         while True:

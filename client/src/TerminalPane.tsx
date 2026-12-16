@@ -721,7 +721,15 @@ function TerminalSurface({
       return;
     }
 
-    requestAnimationFrame(() => {
+    // tmux uses FocusIn to select the latest client even when its PTY size is unchanged.
+    const reportFocus = () => {
+      if (!document.hasFocus() || !containerRef.current?.offsetParent) return;
+      void invoke("write_to_session", {
+        id: session.id,
+        data: Array.from(terminalInputEncoder.encode("\x1b[I"))
+      }).catch(() => undefined);
+    };
+    const frame = requestAnimationFrame(() => {
       if (!containerRef.current?.offsetParent) return;
       fitAddon.fit();
       terminal.focus();
@@ -730,7 +738,16 @@ function TerminalSurface({
         cols: terminal.cols,
         rows: terminal.rows
       }).catch(() => undefined);
+      reportFocus();
     });
+    window.addEventListener("focus", reportFocus);
+    const surface = containerRef.current;
+    surface?.addEventListener("pointerdown", reportFocus);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("focus", reportFocus);
+      surface?.removeEventListener("pointerdown", reportFocus);
+    };
   }, [active, session.id]);
 
   return (
@@ -1067,33 +1084,7 @@ export function TerminalPane({ initial, local }: { initial: Workspace; local: bo
     setCloseConfirmSessionId(null);
     removeDragPreview();
 
-    const closingIndex = tabOrder.indexOf(sessionId);
-    const remainingOrder = tabOrder.filter((candidateId) => candidateId !== sessionId);
-    const remainingSessions = sessions.filter((session) => session.id !== sessionId);
-
-    if (remainingSessions.length === 0) {
-      const session: TerminalSession = {
-        id: sessionId,
-        title: "shell",
-        attention: "not_now",
-        characterId: getNextCharacterId([], characters),
-        lastOutputAt: null
-      };
-
-      nextTabIndex.current = 2;
-      setSessions([session]);
-      setTabOrder([session.id]);
-      setActiveSessionId(session.id);
-      return;
-    }
-
-    if (activeSessionId === sessionId) {
-      const nextIndex = Math.min(Math.max(closingIndex, 0), remainingOrder.length - 1);
-      setActiveSessionId(remainingOrder[nextIndex] ?? remainingSessions[0].id);
-    }
-
-    setSessions(remainingSessions);
-    setTabOrder(remainingOrder);
+    sync.close(sessionId);
   };
 
   const requestCloseSession = (sessionId: string) => {
@@ -1370,7 +1361,7 @@ function CloseSessionConfirm({
           <CharacterIcon character={character} state={session.attention} />
           <div className="close-confirm-copy">
             <div className="close-confirm-name">{character.name}</div>
-            <div className="close-confirm-message">このセッションを閉じますか？</div>
+            <div className="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div>
           </div>
         </div>
         <div className="close-confirm-actions">

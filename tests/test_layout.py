@@ -43,6 +43,20 @@ async def check():
                 assert (await client.put("/workspace", cookies=cookies, json=state)).status == 200
                 assert (private / "workspace.json").is_file()
                 assert (await client.put("/workspace", cookies=cookies, json=state)).status == 409
+                with patch.object(host, "end_session") as end:
+                    state.update(revision=1, order=["mugi", "sora"])
+                    assert (await client.put("/workspace", cookies=cookies, json=state)).status == 200
+                    close = dict(revision=2, close="mugi")
+                    assert (await client.put("/workspace", json=close)).status == 401
+                    end.assert_not_called()
+                    response = await client.put("/workspace", cookies=cookies, json=close)
+                    assert (await response.json())["order"] == ["sora"]
+                    assert (await client.put("/workspace", cookies=cookies, json=close)).status == 409
+                    end.assert_called_once_with("mugi")
+                    close = dict(revision=3, close="sora")
+                    response = await client.put("/workspace", cookies=cookies, json=close)
+                    assert (await response.json())["order"] == ["sora"]
+                    end.assert_called_with("sora")
         finally:
             os.chdir(cwd)
 
