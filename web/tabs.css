@@ -283,29 +283,3 @@ section .xterm{height:100%}
 #picker{border-radius:0;top:51px;max-height:calc(100dvh - 91px)}
 .tab-switch-overlay{bottom:-52px}
 @media(max-height:430px){#picker{top:36px;max-height:calc(100dvh - 56px)}.tab-switch-overlay{bottom:-36px}}
-
-/* Reserve one line below the terminal so composition never covers its cells. */
-#compositionBar:not([hidden]){
-  display:flex;
-  flex:none;
-  align-items:center;
-  justify-content:flex-end;
-  height:1.65rem;
-  padding:0 8px;
-}
-#compositionText{
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-  direction:rtl;
-  text-align:right;
-  unicode-bidi:plaintext;
-  font-family:Menlo, Monaco, Consolas, monospace;
-}
-#compositionText:not(:empty){
-  padding:2px 6px;
-  border-radius:4px;
-  background:var(--panel);
-}
-.ipad-input .xterm .composition-view.active{visibility:hidden}

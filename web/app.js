@@ -1,12 +1,6 @@
 const $=id=>document.getElementById(id)
 const names='mugi sora yuzu nagi haru kiri rune void kiku'.split(' ')
 const sessions=[]
-const ipadInput=/iPad/.test(globalThis.navigator?.userAgent??'') ||
-  (globalThis.navigator?.platform==='MacIntel' && globalThis.navigator.maxTouchPoints>1)
-if(ipadInput){
-  document.body.classList.add('ipad-input')
-  $('compositionBar').hidden=false
-}
 const roster=Object.keys(themes)
 const labels=Object.fromEntries(names.map(n=>[n,n]))
 function assign(name,id){
@@ -279,7 +273,6 @@ function reportFocus(){
 function select(s){
   const prev=active
   active=s
-  if(ipadInput)$('compositionText').textContent=s?.composition??''
   if(prev&&prev!==s&&sessions.includes(prev))attention(prev)
   attention(s)
   const ui=s.ui
@@ -359,16 +352,6 @@ function add(name){
     throw error
   }
   const s={name,t,el,button,fit:fitAddon}
-  if(ipadInput){
-    const showComposition=text=>{
-      s.composition=text
-      if(active===s)$('compositionText').textContent=text
-    }
-    t.textarea.addEventListener('compositionstart',()=>showComposition(''))
-    t.textarea.addEventListener('compositionupdate',event=>showComposition(event.data))
-    t.textarea.addEventListener('compositionend',()=>showComposition(''))
-    t.textarea.addEventListener('blur',()=>showComposition(''))
-  }
   buildTab(s)
   $('tabs').append(button)
   sessions.push(s)
