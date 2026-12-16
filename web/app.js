@@ -337,7 +337,7 @@ function enableTouchScroll(s){
   let gesture
   s.el.addEventListener('touchstart',event=>{
     const [finger]=event.touches
-    gesture=event.touches.length===1 ? {x:finger.clientX,y:finger.clientY,scrolling:false} : undefined
+    gesture=event.touches.length===1 ? {x:finger.clientX,y:finger.clientY,scrolling:false,sent:false} : undefined
   },{passive:true})
   s.el.addEventListener('touchmove',event=>{
     if(!gesture||event.touches.length!==1||active!==s||s.ws?.readyState!==1){
@@ -357,8 +357,11 @@ function enableTouchScroll(s){
     const steps=Math.min(10,Math.floor(Math.abs(delta)/24))
     if(!steps)return
     gesture.y+=Math.sign(delta)*steps*24
-    const sequence=delta>0?'\x1b[997~':'\x1b[998~'
-    s.ws.send(JSON.stringify({data:sequence.repeat(steps)}))
+    const start=delta>0?'\x1b[997~':'\x1b[998~'
+    const more=delta>0?'\x1b[995~':'\x1b[996~'
+    const data=gesture.sent ? more.repeat(steps) : start+more.repeat(steps-1)
+    gesture.sent=true
+    s.ws.send(JSON.stringify({data}))
   },{capture:true,passive:false})
   s.el.addEventListener('touchend',event=>{
     const tap=gesture

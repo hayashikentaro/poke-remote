@@ -54,7 +54,7 @@ assert.deepEqual(await page.evaluate(()=>{
   swipe([100,100],[100,150])
   swipe([100,150],[100,120])
   return terminalInputs
-}),['\x1b[997~\x1b[997~','\x1b[998~'])
+}),['\x1b[997~\x1b[995~','\x1b[998~'])
 
 
 await page.tap('.tab:first-child .label')
