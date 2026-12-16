@@ -270,6 +270,15 @@ function reportFocus(){
     active.ws.send(JSON.stringify({data:'\x1b[I'}))
   }
 }
+function showConnection(ws){
+  const button=$('status')
+  const state=ws?.readyState===1?'online':ws?.readyState===0?'connecting':'offline'
+  button.dataset.connection=state
+  button.disabled=state!=='offline'
+  const label={online:'接続中',connecting:'接続しています',offline:'切断中。再接続する'}[state]
+  button.setAttribute('aria-label',label)
+  button.title=label
+}
 function select(s){
   const prev=active
   active=s
@@ -285,19 +294,19 @@ function select(s){
     a.el.style.visibility=a===s?'visible':'hidden'
     a.button.classList.toggle('active',a===s)
   }
-  $('status').dataset.online=s.ws?.readyState===1
+  showConnection(s.ws)
   const nav=$('tabs')
   const visible=nav.getBoundingClientRect()
   const tab=s.button.getBoundingClientRect()
   if(tab.left<visible.left)nav.scrollLeft+=tab.left-visible.left
   if(tab.right>visible.right)nav.scrollLeft+=tab.right-visible.right
-  $('status').textContent=s.ws?.readyState===1?'接続中':'再接続'
   fit()
 }
 function connect(s){
   if(s.ws)s.ws.close()
   const ws=s.ws=new WebSocket('wss://'+location.host+'/term?tab='+s.name)
   ws.binaryType='arraybuffer'
+  if(active===s)showConnection(ws)
   ws.onopen=()=>{
     if(s.ws!==ws)return
     s.t.reset()
@@ -312,7 +321,7 @@ function connect(s){
   }
   ws.onclose=()=>{
     if(s.ws!==ws)return
-    if(active===s){$('status').textContent='再接続';$('status').dataset.online=false}
+    if(active===s)showConnection()
     if(!document.hidden)setTimeout(()=>{if(s.ws===ws&&!document.hidden)check()},2500)
   }
 }

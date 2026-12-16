@@ -101,7 +101,25 @@ nav::-webkit-scrollbar{display:none}
 .tab .close{width:32px;font-size:19px;color:var(--muted)}
 .tab.drag{opacity:.68;outline:1px solid var(--accent);outline-offset:-2px}
 .tab button:active{box-shadow:none;background:var(--hover)}
-#status{width:auto;padding:0 10px;font-size:12px}
+#status{width:44px;margin-left:auto;color:var(--ink)}
+#status:disabled{cursor:default;opacity:1}
+#status::after{content:'↻';font-size:20px}
+#status[data-connection="online"]::after,
+#status[data-connection="connecting"]::after{
+  content:'';
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:#82d9a2;
+}
+#status[data-connection="connecting"]::after{
+  background:#e6bb71;
+  animation:connection-pulse 3.6s ease-in-out infinite;
+}
+@keyframes connection-pulse{
+  0%,100%{opacity:1}
+  50%{opacity:.3}
+}
 #plus:disabled{display:none}
 footer button,dialog button{background:var(--panel);color:var(--ink)}
 footer .active{box-shadow:inset 0 -3px var(--focus)}
@@ -111,17 +129,13 @@ main{overflow:hidden}
 .tab .label{width:48px;font-size:13px}
 .tab .face{width:40px}
 .tab:not(.active) .close{display:none}
-#status{font-size:0;width:32px}
-#status:after{content:'↻';font-size:18px}
-#status[data-online=true]:after{content:'●';color:var(--focus);font-size:12px}
 }
 @media(max-height:430px){.tab{height:36px}}
-@media(prefers-reduced-motion:reduce){.tab-switch-overlay{display:none}.sprite-icon{animation:none}}
+@media(prefers-reduced-motion:reduce){.tab-switch-overlay{display:none}.sprite-icon,#status[data-connection="connecting"]::after{animation:none}}
 
 
 body{font-family:"Poke PixelMplus","Bizin Gothic",monospace;font-size:16px;font-synthesis:none;-webkit-font-smoothing:antialiased}
 nav{flex:0 1 auto}
-#status{margin-left:auto}
 #plus{font-size:18px;flex:none;color:var(--poke-muted-text)}
 .tab .label{padding-left:4px}
 .tab .close{font-size:16px;color:var(--poke-muted-text)}
