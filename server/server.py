@@ -3,6 +3,7 @@ from pathlib import Path
 from aiohttp import web, WSMsgType
 
 root = Path(__file__).resolve().parent
+web_root = root.parent / 'web'
 os.chdir(root)
 ip = subprocess.check_output(['ipconfig','getifaddr','en0'], text=True).strip()
 host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
@@ -80,7 +81,7 @@ async def terminal(req):
     pid, fd = pty.fork()
     if not pid:
         os.environ['TERM']='xterm-256color'
-        os.chdir(root.parent)
+        os.chdir(root.parent.parent)
         os.execvp('tmux',['tmux','-L','poke-pwa','new-session','-A','-s',name])
     loop = asyncio.get_running_loop()
     async def output():
@@ -125,7 +126,7 @@ async def terminal(req):
     return ws
 
 async def index(req):
-    return web.FileResponse('web/index.html')
+    return web.FileResponse(web_root / 'index.html')
 
 async def session(req):
     return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)
@@ -136,7 +137,7 @@ app.router.add_put('/workspace',workspace)
 app.router.add_post('/login',login)
 app.router.add_get('/term',terminal)
 app.router.add_get('/',index)
-app.router.add_static('/','web')
+app.router.add_static('/',web_root)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('private/server.pem','private/server.key')
 if __name__ == "__main__": web.run_app(app,host=ip,port=8843,ssl_context=ctx)

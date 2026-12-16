@@ -35,7 +35,7 @@ impl Lifetime {
             return Err("Client は終了中です".into());
         }
         if !script.is_file() {
-            return Err("poke-pwa/run.sh が見つかりません".into());
+            return Err("poke-remote/server/run.sh が見つかりません".into());
         }
         let ctl = "/bin/launchctl";
         let listed = Command::new(ctl)
@@ -139,7 +139,7 @@ async fn ensure(
             return Ok(());
         }
     }
-    Err("起動待ちです。poke-pwa/private/server.log を確認してください".into())
+    Err("起動待ちです。poke-remote/server/private/server.log を確認してください".into())
 }
 
 pub async fn start(address: SocketAddr, dir: &Path) -> Result<(), String> {

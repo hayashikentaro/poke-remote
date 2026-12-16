@@ -1,0 +1,52 @@
+"""Check the integrated host in a temporary directory without a tmux session."""
+import asyncio
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import tempfile
+from unittest.mock import patch
+
+from aiohttp.test_utils import TestClient, TestServer
+
+
+async def check():
+    repo = Path(__file__).resolve().parents[1]
+    cwd = Path.cwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        server = root / "server"
+        private = server / "private"
+        private.mkdir(parents=True)
+        (private / "password.txt").write_text("fixture")
+        (root / "web").symlink_to(repo / "web", target_is_directory=True)
+        shutil.copy(repo / "server/server.py", server / "server.py")
+        spec = importlib.util.spec_from_file_location("test_host", server / "server.py")
+        host = importlib.util.module_from_spec(spec)
+        try:
+            with patch("subprocess.check_output", side_effect=["127.0.0.1", "test"]), \
+                    patch("ssl.SSLContext.load_cert_chain"):
+                spec.loader.exec_module(host)
+            headers = {"Host": "127.0.0.1:8843", "Origin": "https://127.0.0.1:8843"}
+            async with TestClient(TestServer(host.app), headers=headers) as client:
+                for route, file in (("/", "index.html"), ("/app.js", "app.js"), ("/icon.png", "icon.png")):
+                    response = await client.get(route)
+                    assert response.status == 200
+                    assert await response.read() == (root / "web" / file).read_bytes()
+                for route in ["/private/password.txt", "/server.py", "/server/private/password.txt"]:
+                    assert (await client.get(route)).status == 404
+                assert (await client.get("/workspace")).status == 401
+                response = await client.post("/login", data=b"fixture")
+                assert response.status == 200
+                cookies = {k: v.value for k, v in response.cookies.items()}
+                state = dict(revision=0, order=["mugi"], labels={n: n for n in host.slots})
+                assert (await client.put("/workspace", cookies=cookies, json=state)).status == 200
+                assert (private / "workspace.json").is_file()
+                assert (await client.put("/workspace", cookies=cookies, json=state)).status == 409
+        finally:
+            os.chdir(cwd)
+
+
+if __name__ == "__main__":
+    asyncio.run(check())
+    print("PASS")

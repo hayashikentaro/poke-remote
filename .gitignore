@@ -19,3 +19,8 @@ node_modules/
 *.p12
 password.txt
 workspace.json
+/server/private
+/server/env
+/server/.venv
+/server/captures
+/server/tmp

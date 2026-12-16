@@ -2,7 +2,7 @@
 
 [開発再開ガイド](docs/resume.md) · [Configuration](docs/configuration.md) · [Original desktop Poke](https://github.com/hayashikentaro/poke/tree/main)
 
-This branch builds the macOS client. The PWA host is maintained separately. On a fresh host, sign in through the PWA first to create the shared workspace before connecting this app.
+Run the commands below in `client/`. The [PWA host](../server/README.md) is part of [Poke Remote](../README.md). On a fresh host, sign in through the PWA first to create the shared workspace before connecting this app.
 
 <img src="src-tauri/icons/icon.png" alt="Poke icon" width="128" height="128" />
 
@@ -34,7 +34,7 @@ At first launch, choose a host and click CONNECT. Use **Poke Client → 接続�
 (Command-comma) to change connections. The last successful profile is remembered
 locally. Enable automatic connection to skip this screen on subsequent launches.
 
-- **localhost** selects the Poke PWA installation at `~/Projects/poke-pwa`.
+- **localhost** selects the Poke PWA installation at `~/Projects/poke-remote/server`.
   Install and configure it first. The Mac must be on the trusted LAN matching the
   certificate on en0. Local mode uses its LAN IP and port 8843 so iPad can share
   the same listener. On connection refusal the client starts `run.sh` via the

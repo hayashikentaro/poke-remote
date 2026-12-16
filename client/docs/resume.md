@@ -4,23 +4,7 @@
 
 ## リポジトリと作業場所
 
-| 配置 | Git | 対象 |
-|---|---|---|
-| `~/Projects/poke` | [main](https://github.com/hayashikentaro/poke/tree/main) | 既存Mac版。RustのローカルPTYを使用。既存UIの基準 |
-| `~/Projects/poke-client` | [feature/host-client](https://github.com/hayashikentaro/poke/tree/feature/host-client) | 同じリポジトリの追加worktree。Tauri内蔵のMac画面と共有ホスト接続 |
-| `~/Projects/poke-pwa` | 別のローカルGit | Pythonホスト、tmux接続、iPad・iPhoneのPWA。独自のREADMEとdocsを持つ |
-
-Mac版の2つの作業ツリーはコミット履歴とリモートを共有する。PWAは別途配置する。Clientブランチだけを取得しても共有ホストは含まれない。上位のProjectsは索引を管理する。
-
-```sh
-cd ~/Projects/poke-client
-git rev-parse --show-toplevel
-git status -sb
-git worktree list
-git remote -v
-```
-
-別のMacで追加worktreeがまだ存在しない場合は、元のcloneで `git fetch origin` を実行してから `git worktree add ../poke-client feature/host-client` を使う。既存の作業ツリーを上書きしない。
+[統合リポジトリ](../../README.md) の `client/` がMac版の作業先。以下のコマンドとソースパスはこのディレクトリ基準。ホストは `../server/`、PWAは `../web/` を参照する。旧worktreeとの関係は [移行ガイド](../../docs/migration.md) に記載。
 
 ## 実装の境界
 
@@ -32,7 +16,7 @@ git remote -v
 
 ## ホストとの契約
 
-新規ホストでは先にPWAを開き、初回のタブ構成を作る。GET /workspace がrevision 0だけを返す状態ではClientが接続を完了できない。ホスト側の `docs/operations.md` と `docs/protocol.md` に初期構築、復旧、通信形式を記載している。
+新規ホストでは先にPWAを開き、初回のタブ構成を作る。GET /workspace がrevision 0だけを返す状態ではClientが接続を完了できない。[運用手順](../../docs/operations.md) と [通信仕様](../../docs/protocol.md) に初期構築、復旧、通信形式を記載している。
 
 | 操作 | 結果 |
 |---|---|

@@ -132,7 +132,7 @@ struct Host {
 impl Host {
     fn new() -> Result<Self> {
         let directory = PathBuf::from(std::env::var_os("HOME").ok_or("HOME unavailable")?)
-            .join("Projects/poke-pwa/private");
+            .join("Projects/poke-remote/server/private");
         let cert = fs::read(directory.join("Poke.cer")).map_err(|_| "Poke.cer が見つかりません")?;
         let ip = std::process::Command::new("/usr/sbin/ipconfig")
             .args(["getifaddr", "en0"])

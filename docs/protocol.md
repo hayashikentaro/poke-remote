@@ -2,7 +2,7 @@
 
 [運用](operations.md) · [検証](resume.md)
 
-`server.py` がHTTPSで `web/` を配信する。Mac版はTauri内蔵のReact画面からRust経由で同じAPIに接続する。通信仕様を変更するときは `web/app.js` とMac版の `src/workspace.ts`、`src-tauri/src/host.rs` を照合する。
+`server/server.py` がHTTPSで `web/` を配信する。Mac版はTauri内蔵のReact画面からRust経由で同じAPIに接続する。通信仕様を変更するときは `web/app.js` とMac版の `client/src/workspace.ts`、`client/src-tauri/src/host.rs` を照合する。
 
 | 経路 | 契約 |
 |---|---|
