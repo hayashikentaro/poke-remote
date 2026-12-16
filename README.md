@@ -34,9 +34,12 @@ locally. Enable automatic connection to skip this screen on subsequent launches.
   Install and configure it first. The Mac must be on the trusted LAN matching the
   certificate on en0. Local mode uses its LAN IP and port 8843 so iPad can share
   the same listener. On connection refusal the client starts `run.sh` via the
-  per-user launchd label `local.poke.pwa`. The job is independent of the client.
-  It is not installed as a login item. To stop it, disconnect local clients first,
-  then run `launchctl remove local.poke.pwa`.
+  per-user launchd label `local.poke.pwa`. When the main window closes or the app quits, the
+  client removes only its own launchd registration. This disconnects every
+  device using that host. Pre-existing jobs, replacement jobs and remote
+  servers remain running. Force quit can skip the normal shutdown callback.
+  To stop a leftover job manually, disconnect clients and run
+  `launchctl remove local.poke.pwa`.
 - **Remote** accepts a DNS name or IPv4 address and port for a compatible Poke
   server. Choose its public DER CA certificate (`Poke.cer`) from a trusted source.
   Enter the server password. With auto-connect enabled the password is stored in
@@ -56,7 +59,7 @@ Each tab attaches to a named tmux session through WSS. The host owns tab order,
 open tabs and character assignments. Selecting a different character preserves the
 shell. Changes on other devices arrive on the next two-second poll. A conflicting
 save reloads the host version. Closing a tab hides it on all clients. Closing the
-window only disconnects this client. Neither operation kills the tmux session.
+window also stops a host launched by this client. Neither operation kills the tmux session.
 Input during an outage is discarded. Font size and active tab are local.
 
 Build a standalone Mac app with `npm run tauri build -- --bundles app`.

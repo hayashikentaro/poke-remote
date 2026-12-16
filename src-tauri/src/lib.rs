@@ -484,8 +484,17 @@ pub fn run() {
             host::workspace,
             get_link_preview
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Tauri application")
+        .run(|_, event| match event {
+            tauri::RunEvent::Exit => local::shutdown(),
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => local::shutdown(),
+            _ => {}
+        });
 }
 
 fn sanitize_file_name(file_name: &str) -> String {

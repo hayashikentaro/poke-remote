@@ -84,7 +84,7 @@ function Connection({ connected, cancel, start, ready }: {
           onChange={e => { if (password.current) password.current.value = ""; edit({host:e.target.value,certificate:[]}); }}/></label>
         <label>Port<input type="number" required min="1" max="65535" disabled={local} value={local?8843:profile.port||""}
           onChange={e => edit({port:Number(e.target.value)})}/></label>
-        {local ? <p>このMacのホストが停止中なら起動します。認証は自動です。</p> : <>
+        {local ? <p>このClientが起動したホストは、Client終了時に停止します。ほかの端末も切断されます。</p> : <>
           <label>CA<input key={profile.host} type="file" accept=".cer,.der" onChange={async e => {
             const file = e.target.files?.[0];
             const input = e.target;
