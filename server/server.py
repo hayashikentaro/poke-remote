@@ -117,7 +117,8 @@ async def terminal(req):
     if not pid:
         os.environ['TERM']='xterm-256color'
         os.chdir(root.parent.parent)
-        os.execvp('tmux',['tmux','-L',tmux_socket,'new-session','-A','-s',name])
+        os.execvp('tmux', ['tmux', '-L', tmux_socket, 'new-session', '-A', '-s', name,
+                           ';', 'source-file', str(root / 'touch-scroll.conf')])
     loop = asyncio.get_running_loop()
     async def output():
         while True:

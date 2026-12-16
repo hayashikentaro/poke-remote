@@ -329,6 +329,34 @@ document.addEventListener('keydown',e=>{
   else return
   e.preventDefault()
 },true)
+function enableTouchScroll(s){
+  let gesture
+  s.el.addEventListener('touchstart',event=>{
+    const [finger]=event.touches
+    gesture=event.touches.length===1 ? {x:finger.clientX,y:finger.clientY,scrolling:false} : undefined
+  },{passive:true})
+  s.el.addEventListener('touchmove',event=>{
+    if(!gesture||event.touches.length!==1||active!==s||s.ws?.readyState!==1){
+      gesture=undefined
+      return
+    }
+    const [finger]=event.touches
+    const delta=finger.clientY-gesture.y
+    if(!gesture.scrolling){
+      const dx=Math.abs(finger.clientX-gesture.x)
+      if(dx>=12&&dx>Math.abs(delta)){gesture=undefined;return}
+      if(Math.abs(delta)<12)return
+      gesture.scrolling=true
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    const steps=Math.min(10,Math.floor(Math.abs(delta)/24))
+    if(!steps)return
+    gesture.y+=Math.sign(delta)*steps*24
+    const sequence=delta>0?'\x1b[997~':'\x1b[998~'
+    s.ws.send(JSON.stringify({data:sequence.repeat(steps)}))
+  },{capture:true,passive:false})
+}
 function add(name){
   if(!name){
     const pool=unused()
@@ -353,6 +381,7 @@ function add(name){
     throw error
   }
   const s={name,t,el,button,fit:fitAddon}
+  if(globalThis.navigator?.maxTouchPoints>0)enableTouchScroll(s)
   buildTab(s)
   $('tabs').append(button)
   sessions.push(s)

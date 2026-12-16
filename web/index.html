@@ -13,7 +13,7 @@ nav,footer,header{display:flex;gap:5px;padding:5px;align-items:center;overflow:a
 nav{flex:1}button,input{border:none;background:#252e3b;color:inherit;padding:0 13px;height:42px;border-radius:10px;font:inherit;white-space:nowrap;touch-action:manipulation}
 button{display:flex;align-items:center;gap:6px;cursor:pointer}button:active,.active{background:#344654;box-shadow:inset 0 -3px #85ebbc}
 img{image-rendering:pixelated;width:32px}.quiet img{filter:drop-shadow(0 0 4px gold)}.quiet:after{content:'•';color:gold}
-main{flex:1;min-height:0;position:relative}section{position:absolute;inset:0;padding:6px}
+main{flex:1;min-height:0;position:relative}section{position:absolute;inset:0;padding:6px;touch-action:pan-x pinch-zoom}
 footer button{flex:1;justify-content:center}dialog{background:#18212e;color:white;border:1px solid #394658;border-radius:20px;padding:24px}dialog::backdrop{background:#0b1019ed}form{display:grid;gap:12px}form button{background:#94ebc4;color:#142332;justify-content:center}
 @media(max-width:650px){nav span{display:none}button{padding:0 9px}}
 @media(max-height:430px){button{height:32px}img{width:24px}header,nav,footer{padding:2px}}
@@ -25,6 +25,6 @@ footer button{flex:1;justify-content:center}dialog{background:#18212e;color:whit
 <div role="status" id="notice"></div><main id="screenArea"></main>
 <footer id="keys"></footer>
 <dialog id="login"><form id="auth"><img src="/icon.png"><strong>Poke · Macに接続</strong><input id="pw" type="password" autocomplete="current-password" placeholder="接続パスワード" required><button>接続する</button><small id="error"></small></form></dialog>
-<script src="/xterm.js"></script><script src="/addon-fit.js"></script><script src="/addon-unicode11.js"></script><script src="/addon-web-links.js"></script><script src="/themes.js"></script><script src="/app.js?v=13"></script>
+<script src="/xterm.js"></script><script src="/addon-fit.js"></script><script src="/addon-unicode11.js"></script><script src="/addon-web-links.js"></script><script src="/themes.js"></script><script src="/app.js?v=14"></script>
 </body>
 </html>

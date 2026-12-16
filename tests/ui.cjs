@@ -41,6 +41,21 @@ await key('Tab').tap()
 await shift.tap()
 await key('↑').tap()
 assert.deepEqual(await page.evaluate(()=>terminalInputs.filter(data=>data!=='\x1b[I')),['\x1b[Z','\t','\x1b[1;2A'])
+assert.deepEqual(await page.evaluate(()=>{
+  terminalInputs.length=0
+  const swipe=(start,end)=>{
+    for(const [type,point] of [['touchstart',start],['touchmove',end]]){
+      const touch=new Touch({identifier:1,target:active.el,clientX:point[0],clientY:point[1]})
+      active.el.dispatchEvent(new TouchEvent(type,{touches:[touch],bubbles:true,cancelable:true}))
+    }
+  }
+  swipe([100,100],[100,104])
+  swipe([100,100],[175,110])
+  swipe([100,100],[100,150])
+  swipe([100,150],[100,120])
+  return terminalInputs
+}),['\x1b[997~\x1b[997~','\x1b[998~'])
+
 
 await page.tap('.tab:first-child .label')
 assert.equal(await page.locator('.tab-switch-overlay').count(),1)
