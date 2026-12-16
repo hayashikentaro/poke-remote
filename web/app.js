@@ -470,5 +470,10 @@ globalThis.onfocus=reportFocus
 document.addEventListener('pointerdown',event=>{
   if(active?.el.contains(event.target))reportFocus()
 })
+document.addEventListener('click',event=>{
+  if(!globalThis.navigator?.maxTouchPoints||document.activeElement!==active?.t.textarea)return
+  if(event.target.closest('#screenArea,button,dialog,a,input,textarea'))return
+  active.t.textarea.blur()
+})
 document.onvisibilitychange=()=>{if(!document.hidden){layout();check();reportFocus()}}
 layout();check()

@@ -131,6 +131,15 @@ const viewportState=await page.evaluate(async()=>{
   return [startupTop,document.body.style.top,document.activeElement===active.t.textarea]
 })
 assert.deepEqual(viewportState,['0px','50px',true])
+assert.deepEqual(await page.evaluate(()=>{
+  const textarea=active.t.textarea
+  const tap=selector=>document.querySelector(selector).click()
+  tap('#keys button')
+  const shortcutKeepsFocus=document.activeElement===textarea
+  tap('header')
+  return [shortcutKeepsFocus,document.activeElement===textarea]
+}),[true,false])
+
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
