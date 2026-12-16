@@ -1,0 +1,65 @@
+# セットアップと運用
+
+[概要](../README.md) · [通信仕様](protocol.md) · [開発とテスト](resume.md)
+
+## 既存環境の確認
+
+作業場所はMacの `~/Projects/poke-pwa`。認証情報と実行環境はGitの管理外。既存環境では証明書の生成をやり直さない。
+
+```sh
+cd ~/Projects/poke-pwa
+launchctl list local.poke.pwa
+ipconfig getifaddr en0
+tmux -L poke-pwa list-sessions
+openssl x509 -in private/server.pem -noout -dates -ext subjectAltName
+```
+
+ランチャーが未登録、またはtmuxの初回起動前なら一覧コマンドは失敗する。表示中のキャラクターとtmux名は別。確認した名前を使って、例えば `tmux -L poke-pwa attach -t mugi` で接続できる。離脱は標準設定でCtrl+Bの後にD。
+
+## 初めてホストを構築する場合
+
+1. macOSにPython 3.14、OpenSSL 3、tmuxを用意する。Codexを使う場合はMac側にCLIを導入してサインインしておく。Poke Clientのlocalhost指定は上記の配置とen0を使う。
+2. 次のコマンドで仮想環境を作る。起動スクリプトが参照するのは `env`。
+3. 新規環境だけで `bash certificates.sh` を実行する。この処理はCA、サーバーの鍵と証明書、接続パスワードを生成し、CA秘密鍵を破棄する。既存の同名ファイルは上書きされる。
+
+```sh
+cd ~/Projects/poke-pwa
+python3.14 -m venv env
+env/bin/python -m pip install -r requirements.txt
+openssl version
+test ! -e private && bash certificates.sh
+```
+
+4. 手動でホストを起動し、まずSafariのPWAでログインする。新規環境ではPWAが最初のタブを生成して保存する。`private/workspace.json` が作られた後にMac版Clientを接続する。現行Clientは初期化前のデータを読み込めない。
+
+## 手動起動と停止
+
+起動する場合はプロジェクトのルートで次を実行する。ログイン時の自動起動は設定していない。
+
+```sh
+launchctl submit -l local.poke.pwa -- /bin/bash "$PWD/run.sh"
+```
+
+停止する場合は先に自動再接続するlocalhostのClientを閉じる。手動起動したジョブは次のコマンドで停止する。実行中のPWAとリモートClientも切断される。
+
+```sh
+launchctl remove local.poke.pwa
+```
+
+Client起動前に同名ジョブが登録済みなら、Clientは所有権を引き継がない。Clientが自動登録した場合だけ識別引数を照合して終了時に削除する。強制終了ではジョブが残る場合がある。サーバーの停止でtmuxは終了しない。
+
+## iPad・iPhoneから接続
+
+1. Macから対象端末に `private/Poke.cer` だけをAirDropする。自分で発行した証明書であることを確認し、プロファイルをインストール。「設定 → 一般 → 情報 → 証明書信頼設定」で該当するPoke Local CAを信頼する。
+2. Macで `printf 'https://%s:8843/\n' "$(ipconfig getifaddr en0)"` を実行し、表示されたURLを同じLANのSafariで開く。
+3. 共有メニューの「ホーム画面に追加」で「ウェブアプリとして開く」を有効にする。ホーム画面から開き、Macで管理する `private/password.txt` のパスワードを入力する。鍵・パスワードファイルを配布しない。
+
+Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4アドレスまたは証明書に含まれる `.local` 名、ポート8843、公開CA、パスワードを指定する。IPを直接指定すると同じMacでもリモート扱いになる。
+
+## メンテナンス
+
+- **パスワード変更**　ジョブ稼働中に `env/bin/python tools/change_password.py` を実行し、Macの非表示ダイアログで2回入力する。サーバーを再起動し、ログインを確認する。失敗時には旧ファイルへの復旧を試みる。PWAは再ログインし、リモートClientの保存パスワードも更新する。
+- **接続が切れた**　Cookieの期限は30日。プロセス再起動で認証トークンが変わるため期限内でも再ログインが必要。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、en0のアドレスを確認する。
+- **IP変更・有効期限切れ**　証明書は365日有効。停止後に `private/` を保護して退避し、プロジェクト直下で `bash certificates.sh` を実行するとCAとパスワードも更新される。新しい公開CAを各端末へ配布し、古い信頼設定を削除する。既存のworkspace.jsonは残す。
+- **403**　サーバーはen0のIPv4と先頭3オクテットが一致する送信元、所定のHost、変更系リクエストなどのOriginを検証する。ネットワークや接続先を見直す。認証やTLS検証を無効化しない。
+- **バックアップ**　通常のGit履歴からはタブを復元できない。必要に応じ `private/workspace.json` を個別に保護して退避する。タブ情報に端末履歴や実行中のプロセスは含まれない。

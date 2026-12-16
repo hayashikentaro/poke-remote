@@ -1,0 +1,142 @@
+import json, asyncio, os, pty, ssl, struct, subprocess, termios, fcntl, secrets, signal
+from pathlib import Path
+from aiohttp import web, WSMsgType
+
+root = Path(__file__).resolve().parent
+os.chdir(root)
+ip = subprocess.check_output(['ipconfig','getifaddr','en0'], text=True).strip()
+host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
+password = Path('private/password.txt').read_bytes().strip()
+token = secrets.token_hex(32)
+
+@web.middleware
+async def guard(req, handler):
+    if req.host.lower() not in {ip+':8843', host+':8843'} or not req.remote.startswith(ip.rsplit('.',1)[0]+'.'):
+        raise web.HTTPForbidden()
+    if (req.path in ('/login','/term') or req.method=='PUT') and req.headers.get('Origin') != 'https://'+req.host:
+        raise web.HTTPForbidden()
+    return await handler(req)
+
+async def login(req):
+    if not secrets.compare_digest(await req.read(), password):
+        raise web.HTTPUnauthorized()
+    res = web.Response(text='OK')
+    res.set_cookie('__Host-poke',token,secure=True,httponly=True,samesite='Strict',max_age=2592000)
+    return res
+
+slots = 'mugi sora yuzu nagi haru kiri rune void kiku'.split()
+state_file = root / 'private/workspace.json'
+
+def valid_state(data):
+    if not isinstance(data, dict):
+        return False
+    labels, order = data.get('labels'), data.get('order')
+    return (type(data.get('revision')) is int and isinstance(labels, dict)
+            and set(labels) == set(slots)
+            and all(v in slots for v in labels.values())
+            and len(set(labels.values())) == len(slots)
+            and isinstance(order, list) and 0 < len(order) <= len(slots)
+            and all(v in slots for v in order) and len(set(order)) == len(order))
+
+def store_state(data):
+    tmp = state_file.with_suffix('.tmp')
+    with tmp.open('w') as out:
+        os.fchmod(out.fileno(), 0o600)
+        json.dump(data, out)
+        out.flush()
+        os.fsync(out.fileno())
+    tmp.replace(state_file)
+
+async def workspace(req):
+    if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
+        raise web.HTTPUnauthorized()
+    incoming = None
+    if req.method == 'PUT':
+        try:
+            incoming = await req.json()
+        except ValueError:
+            raise web.HTTPBadRequest()
+        if not valid_state(incoming):
+            raise web.HTTPBadRequest()
+    # No awaits between revision check and atomic replacement (single event loop).
+    current = json.loads(state_file.read_text()) if state_file.exists() else {'revision':0}
+    status = 200
+    if incoming is not None:
+        if incoming['revision'] != current['revision']:
+            status = 409
+        else:
+            current = dict(revision=current['revision']+1, labels=incoming['labels'], order=incoming['order'])
+            store_state(current)
+    return web.json_response(current, status=status, headers={'Cache-Control':'no-store'})
+
+async def terminal(req):
+    if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
+        raise web.HTTPUnauthorized()
+    name = req.query.get('tab')
+    if name not in slots:
+        raise web.HTTPBadRequest()
+    ws = web.WebSocketResponse(heartbeat=20,max_msg_size=65536)
+    await ws.prepare(req)
+    pid, fd = pty.fork()
+    if not pid:
+        os.environ['TERM']='xterm-256color'
+        os.chdir(root.parent)
+        os.execvp('tmux',['tmux','-L','poke-pwa','new-session','-A','-s',name])
+    loop = asyncio.get_running_loop()
+    async def output():
+        while True:
+            ready = asyncio.Event()
+            loop.add_reader(fd,ready.set)
+            try:
+                await ready.wait()
+            finally:
+                loop.remove_reader(fd)
+            try:
+                data = os.read(fd,16384)
+            except OSError:
+                break
+            if not data:
+                break
+            await ws.send_bytes(data)
+        await ws.close()
+    task = asyncio.create_task(output())
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                break
+            obj = msg.json()
+            if 'cols' in obj:
+                size = [max(2,min(500,int(obj[k]))) for k in ('rows','cols')]
+                fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',*size,0,0))
+            else:
+                buf = obj['data'].encode()
+                while buf:
+                    n = await asyncio.to_thread(os.write,fd,buf[:4096])
+                    buf = buf[n:]
+    finally:
+        task.cancel()
+        await asyncio.gather(task,return_exceptions=True)
+        os.close(fd)
+        try:
+            os.kill(pid,signal.SIGHUP)
+        except ProcessLookupError:
+            pass
+        await asyncio.to_thread(os.waitpid,pid,0)
+    return ws
+
+async def index(req):
+    return web.FileResponse('web/index.html')
+
+async def session(req):
+    return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)
+app = web.Application(middlewares=[guard],client_max_size=1024)
+app.router.add_get("/session",session)
+app.router.add_get('/workspace',workspace)
+app.router.add_put('/workspace',workspace)
+app.router.add_post('/login',login)
+app.router.add_get('/term',terminal)
+app.router.add_get('/',index)
+app.router.add_static('/','web')
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain('private/server.pem','private/server.key')
+if __name__ == "__main__": web.run_app(app,host=ip,port=8843,ssl_context=ctx)

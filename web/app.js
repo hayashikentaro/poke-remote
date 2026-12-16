@@ -1,0 +1,370 @@
+const $=id=>document.getElementById(id)
+const names='mugi sora yuzu nagi haru kiri rune void kiku'.split(' ')
+const sessions=[]
+const roster=Object.keys(themes)
+const labels=Object.fromEntries(names.map(n=>[n,n]))
+function assign(name,id){
+  const owner=names.find(n=>labels[n]===id)
+  labels[owner]=labels[name]
+  labels[name]=id
+}
+function unused(){
+  return roster.filter(id=>!sessions.some(a=>labels[a.name]===id))
+}
+function restore(){
+  let saved
+  try{saved=JSON.parse(localStorage.workspace)}catch{}
+  if(saved && names.every(n=>names.includes(saved.labels?.[n])) &&
+      new Set(names.map(n=>saved.labels[n])).size===names.length &&
+      Array.isArray(saved.order)&&saved.order.length&&saved.order.every(n=>names.includes(n))&&
+      new Set(saved.order).size===saved.order.length){
+    Object.assign(labels,saved.labels)
+    return saved.order
+  }
+  if(!localStorage.count)return [undefined]
+  return names.slice(0,Math.max(1,Number(localStorage.count)||1))
+}
+let revision=null, dirty=false, syncing=false, again=false
+function save(){
+  if(revision===null)return
+  dirty=true
+  check()
+}
+function applyWorkspace(state){
+  const selected=active?.name||localStorage.tab
+  if($('picker').open)$('picker').close()
+  Object.assign(labels,state.labels)
+  for(const s of [...sessions])if(!state.order.includes(s.name))removeTab(s)
+  for(const name of state.order){
+    const s=sessions.find(a=>a.name===name)
+    if(s)paint(s)
+    else add(name)
+  }
+  sessions.sort((a,b)=>state.order.indexOf(a.name)-state.order.indexOf(b.name))
+  for(const s of sessions)$('tabs').append(s.button)
+  select(sessions.find(s=>s.name===selected)||sessions[0])
+  $('plus').disabled=!unused().length
+  revision=state.revision
+}
+async function check(){
+  if(syncing){again=true;return}
+  syncing=true
+  let writing=false
+  try{
+    writing=dirty
+    const opts={cache:'no-store',signal:AbortSignal.timeout(8000)}
+    if(writing){
+      opts.method='PUT'
+      opts.headers={'Content-Type':'application/json'}
+      opts.body=JSON.stringify({revision,labels,order:sessions.map(s=>s.name)})
+      opts.keepalive=true
+      dirty=false
+    }
+    const r=await fetch('/workspace',opts)
+    if(r.status===401){
+      dirty=dirty||writing
+      if(!$('login').open)$('login').showModal()
+      return
+    }
+    if(!r.ok&&r.status!==409)throw Error('HTTP '+r.status)
+    const state=await r.json()
+    if(!writing&&$('notice').textContent.endsWith('再試行中'))$('notice').textContent=''
+    if(r.status===409){
+      dirty=false
+      applyWorkspace(state)
+      $('notice').textContent='他の端末の変更を反映しました。もう一度操作してください。'
+    }else if(writing){
+      revision=state.revision
+      $('notice').textContent=''
+    }else if(!dirty&&revision!==state.revision){
+      if(revision===null&&(!state.revision||(state.provisional&&(localStorage.workspace||localStorage.count)))){
+        const selected=localStorage.tab
+        for(const id of restore())add(id)
+        select(sessions.find(a=>a.name===selected)||sessions[0])
+        revision=state.revision
+        save()
+      }else applyWorkspace(state)
+    }
+    sessions.filter(a=>a.ws?.readyState>=2).forEach(connect)
+  }catch(error){
+    dirty=dirty||writing
+    console.error(error)
+    $('notice').textContent=dirty?'タブの保存を再試行中':'タブの同期を再試行中'
+  }finally{
+    syncing=false
+    if(again){again=false;check()}
+  }
+}
+setInterval(()=>{if(!document.hidden&&!$('login').open)check()},2000)
+function paint(s){
+  const id=labels[s.name], {ui,xterm}=(themes[id]||themes.mugi).theme
+  s.ui=ui
+  s.t.options.theme=xterm
+  s.el.style.background=xterm.background
+  const title=themes[id]?.name||'Void'
+  s.label.textContent=title
+  s.face.title=title+' · tmux: '+s.name
+  s.close.title=title+' を閉じる'
+  s.button.style.cssText='--bg:'+ui.tabBackground+';--selected:'+ui.activeTabBackground+';--muted:'+ui.mutedText+';--text:'+ui.tabText+';--accent:'+ui.activeTabBorder+';--hover:'+ui.tabHoverBackground
+  sprite(s.face,id,s.waiting)
+}
+function sprite(node,id,waiting){
+  const still=id==='haru'&&!waiting
+  const file=id+(waiting?'-wait':still?'':'-idle')
+  node.innerHTML='<i aria-hidden="true" class="character-icon sprite-icon '+(still?'':waiting?'sprite-needs_you':'sprite-not_now')+'" style="--sprite-url:url(/'+file+'.png)"></i>'
+}
+function attention(s){
+  clearTimeout(s.timer)
+  const delay=s.lastOutput+5000-Date.now()
+  const waiting=!!s.lastOutput&&s!==active&&delay<=0
+  if(waiting!==s.waiting){
+    s.waiting=waiting
+    sprite(s.face,labels[s.name],waiting)
+  }
+  if(s!==active&&delay>0)s.timer=setTimeout(()=>attention(s),delay)
+}
+function flash(s){
+  document.querySelector('.tab-switch-overlay')?.remove()
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const layer=document.createElement('div')
+  layer.className='tab-switch-overlay'
+  layer.innerHTML='<img class="character-still-icon" alt="" src="/'+labels[s.name]+'.png">'
+  layer.onanimationend=()=>layer.remove()
+  $('screenArea').append(layer)
+}
+function modal(title,closing=false){
+  const d=$('picker')
+  d.className='character-picker'+(closing?' close-confirm':'')
+  d.innerHTML='<div class="picker-header"><div class="picker-title">'+title+'</div><button class="picker-close" aria-label="閉じる">x</button></div>'
+  d.querySelector('button').onclick=()=>d.close()
+  d.onclick=e=>{
+    const r=d.getBoundingClientRect()
+    if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close()
+  }
+  return d
+}
+function choose(s){
+  const d=modal('CHANGE CHARACTER')
+  const list=document.createElement('div')
+  list.className='picker-list';d.append(list)
+  let index=Math.max(0,roster.indexOf(labels[s.name]))
+  const rows=[]
+  function highlight(i){
+    index=(i+rows.length)%rows.length
+    rows.forEach((b,k)=>{
+      b.classList.toggle('picker-highlighted',k===index)
+      b.firstChild.textContent=roster[k]===labels[s.name]?'>':k===index?'.':''
+    })
+    rows[index].scrollIntoView({block:'nearest'})
+  }
+  roster.forEach((id,i)=>{
+    const b=document.createElement('button')
+    b.disabled=sessions.some(a=>a!==s&&labels[a.name]===id)
+    b.className='picker-row'+(b.disabled?' picker-disabled':'')
+    b.innerHTML='<span class="picker-cursor"></span><span class="picker-number">'+(i+1)+'</span><i></i><span class="picker-name">'+themes[id].name+'</span><span class="picker-unavailable">'+(b.disabled?'USED':'')+'</span>'
+    sprite(b.children[2],id,s.waiting)
+    b.onmouseenter=()=>highlight(i)
+    b.onclick=()=>{
+      assign(s.name,id)
+      d.close();paint(s);save();select(s);$('plus').disabled=!unused().length
+    }
+    list.append(b);rows.push(b)
+  })
+  d.onkeydown=e=>{
+    if(e.key==='ArrowDown')highlight(index+1)
+    else if(e.key==='ArrowUp')highlight(index-1)
+    else if(e.key==='Enter')rows[index].click()
+    else if(/^[1-9]$/.test(e.key))rows[Number(e.key)-1]?.click()
+    else return
+    e.preventDefault()
+  }
+  d.showModal();highlight(index)
+}
+function requestClose(s){
+  const d=modal('CLOSE TAB',true)
+  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">タブを閉じますか？ Macのtmuxは継続します。</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
+  sprite(d.querySelector('i'),labels[s.name],s.waiting)
+  d.querySelector('.close-confirm-cancel').onclick=()=>d.close()
+  const ok=d.querySelector('.close-confirm-danger')
+  ok.onclick=()=>{d.close();detach(s)}
+  d.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}}
+  d.showModal()
+}
+function removeTab(s){
+  const i=sessions.indexOf(s)
+  sessions.splice(i,1)
+  const ws=s.ws;s.ws=null;ws?.close()
+  clearTimeout(s.timer);s.t.dispose();s.button.remove();s.el.remove()
+  return i
+}
+function detach(s){
+  const i=removeTab(s)
+  if(!sessions.length)add()
+  else if(s===active)select(sessions[Math.min(i,sessions.length-1)])
+  $('plus').disabled=!unused().length;save()
+}
+function buildTab(s){
+  const {button}=s
+  button.className='tab'
+  for(const key of ['face','label','close']){
+    const b=s[key]=document.createElement('button')
+    b.className=key;button.append(b)
+  }
+  s.close.textContent='x';s.close.onclick=()=>requestClose(s)
+  function activate(){
+    const editing=document.activeElement===active?.t.textarea
+    select(s);flash(s)
+    if(editing||matchMedia('(pointer:fine)').matches)s.t.focus()
+  }
+  s.face.onclick=()=>{if(active===s){flash(s);choose(s)}else activate()}
+  const b=s.label
+  for(const target of [s.face,b])target.onmousedown=e=>e.preventDefault()
+  let start,drag=false
+  b.onclick=()=>{if(!drag)activate()}
+  b.onpointerdown=e=>{
+    drag=false;start=e.clientX;b.setPointerCapture(e.pointerId)
+  }
+  b.onpointermove=e=>{
+    if(!b.hasPointerCapture(e.pointerId)||(!drag&&Math.abs(e.clientX-start)<7))return
+    drag=true;button.classList.add('drag')
+    const nav=$('tabs'),bounds=nav.getBoundingClientRect()
+    if(e.clientX>bounds.right-18)nav.scrollLeft+=12
+    if(e.clientX<bounds.left+18)nav.scrollLeft-=12
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.tab')
+    const i=sessions.indexOf(s),j=sessions.findIndex(a=>a.button===target)
+    if(j<0||i===j)return
+    sessions.splice(i,1);sessions.splice(j,0,s)
+    nav.insertBefore(button,i<j?target.nextSibling:target)
+    b.setPointerCapture(e.pointerId);save()
+  }
+  b.onpointerup=b.onpointercancel=()=>button.classList.remove('drag')
+  paint(s)
+}
+let active,ctrl=false
+function fit(){
+  if(!active)return
+  active.fit.fit()
+  if(active.ws?.readyState===1)active.ws.send(JSON.stringify({cols:active.t.cols,rows:active.t.rows}))
+}
+function select(s){
+  const prev=active
+  active=s
+  if(prev&&prev!==s&&sessions.includes(prev))attention(prev)
+  attention(s)
+  const ui=s.ui
+  for(const [key,color] of Object.entries({app:ui.appBackground,panel:ui.tabBackground,ink:ui.tabText,focus:ui.focusRing}))
+    document.body.style.setProperty('--'+key,color)
+  const vars={'app-bg':'appBackground','panel-bg':'panelBackground','overlay-bg':'overlayBackground','overlay-text':'overlayText','overlay-border':'overlayBorder','overlay-disabled-text':'overlayDisabledText','tab-hover-bg':'tabHoverBackground','muted-text':'mutedText','focus-ring':'focusRing'}
+  for(const [key,prop] of Object.entries(vars))document.body.style.setProperty('--poke-'+key,ui[prop])
+  localStorage.tab=s.name
+  for(const a of sessions){
+    a.el.style.visibility=a===s?'visible':'hidden'
+    a.button.classList.toggle('active',a===s)
+  }
+  $('status').dataset.online=s.ws?.readyState===1
+  s.button.scrollIntoView({inline:'nearest',block:'nearest'})
+  $('status').textContent=s.ws?.readyState===1?'接続中':'再接続'
+  fit()
+}
+function connect(s){
+  if(s.ws)s.ws.close()
+  const ws=s.ws=new WebSocket('wss://'+location.host+'/term?tab='+s.name)
+  ws.binaryType='arraybuffer'
+  ws.onopen=()=>{
+    if(s.ws!==ws)return
+    s.t.reset()
+    if(active===s)select(s)
+    else ws.send(JSON.stringify({cols:s.t.cols,rows:s.t.rows}))
+  }
+  ws.onmessage=e=>{
+    if(s.ws!==ws)return
+    s.t.write(new Uint8Array(e.data))
+    s.lastOutput=Date.now()
+    attention(s)
+  }
+  ws.onclose=()=>{
+    if(s.ws!==ws)return
+    if(active===s){$('status').textContent='再接続';$('status').dataset.online=false}
+    if(!document.hidden)setTimeout(()=>{if(s.ws===ws&&!document.hidden)check()},2500)
+  }
+}
+const compact=()=>Math.min(innerWidth,globalThis.innerHeight||innerWidth)<600
+let fontSize=Math.max(10,Math.min(32,Number(localStorage.fontSize)||(compact()?12:18)))
+function resizeFont(delta){
+  fontSize=Math.min(32,Math.max(10,fontSize+delta))
+  localStorage.fontSize=fontSize
+  for(const s of sessions)s.t.options.fontSize=fontSize
+  fit()
+}
+document.addEventListener('keydown',e=>{
+  if(!active||!e.metaKey||e.ctrlKey||e.altKey||$('picker').open||$('login').open)return
+  if(e.key.toLowerCase()==='c'&&active.t.hasSelection())navigator.clipboard.writeText(active.t.getSelection())
+  else if(e.key==='+'||e.key==='='||e.code==='Semicolon')resizeFont(1)
+  else if(e.key==='-')resizeFont(-1)
+  else return
+  e.preventDefault()
+},true)
+function add(name){
+  if(!name){
+    const pool=unused()
+    if(!pool.length)return
+    name=names.find(n=>!sessions.some(a=>a.name===n))
+    if(!name)return
+    assign(name,pool[Math.floor(Math.random()*pool.length)])
+  }
+  const el=document.createElement('section'),button=document.createElement('div')
+  const t=new Terminal({allowProposedApi:true,fontSize,lineHeight:1.2,fontFamily:'Menlo, Monaco, Consolas, "Liberation Mono", monospace',theme:(themes[labels[name]]||themes.mugi).theme.xterm,cursorBlink:true})
+  const fitAddon=new FitAddon.FitAddon()
+  try{
+    t.loadAddon(fitAddon)
+    t.loadAddon(new WebLinksAddon.WebLinksAddon((_,url)=>window.open(url,'_blank','noopener,noreferrer')))
+    t.loadAddon(new Unicode11Addon.Unicode11Addon())
+    t.unicode.activeVersion='11'
+    $('screenArea').append(el)
+    t.open(el)
+  }catch(error){
+    el.remove()
+    t.dispose()
+    throw error
+  }
+  const s={name,t,el,button,fit:fitAddon}
+  buildTab(s)
+  $('tabs').append(button)
+  sessions.push(s)
+  t.onData(data=>{
+    if(ctrl&&data.length===1){data=String.fromCharCode(data.toUpperCase().charCodeAt(0)&31);toggle()}
+    if(s.ws?.readyState===1)for(const part of data.match(/[\s\S]{1,4000}/gu)||[])s.ws.send(JSON.stringify({data:part}))
+  })
+  select(s);connect(s)
+  $('plus').disabled=!unused().length
+}
+function toggle(){ctrl=!ctrl;$('ctrl').classList.toggle('active',ctrl)}
+for(const [key,value] of Object.entries({Esc:'\x1b',Tab:'\t',Ctrl:toggle,'↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','^C':'\x03',Codex:'codex','−':-1,'＋':1})){
+  const b=document.createElement('button');b.textContent=key
+  if(key==='Ctrl')b.id='ctrl'
+  b.onpointerdown=e=>e.preventDefault()
+  b.onclick=()=>{
+    if(!active)return
+    if(typeof value==='function')value()
+    else if(typeof value==='number')resizeFont(value)
+    else active.t.input(value,true)
+    active.t.focus()
+  }
+  $('keys').append(b)
+}
+$('plus').onclick=()=>{if(revision!==null){add();save()}}
+$('status').onclick=()=>active&&connect(active)
+$('auth').onsubmit=async e=>{
+  e.preventDefault()
+  const r=await fetch('/login',{method:'POST',body:$('pw').value})
+  if(!r.ok){$('error').textContent='パスワードを確認してください';return}
+  $('pw').value='';$('login').close();check()
+}
+function layout(){
+  document.body.style.height=visualViewport.height+'px'
+  document.body.style.top=visualViewport.offsetTop+'px'
+  requestAnimationFrame(fit)
+}
+visualViewport.onresize=visualViewport.onscroll=layout
+document.onvisibilitychange=()=>{if(!document.hidden){layout();check()}}
+layout();check()

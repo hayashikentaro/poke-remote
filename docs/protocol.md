@@ -1,0 +1,35 @@
+# Macホストと2種類のクライアントの通信
+
+[運用](operations.md) · [検証](resume.md)
+
+`server.py` がHTTPSで `web/` を配信する。Mac版はTauri内蔵のReact画面からRust経由で同じAPIに接続する。通信仕様を変更するときは `web/app.js` とMac版の `src/workspace.ts`、`src-tauri/src/host.rs` を照合する。
+
+| 経路 | 契約 |
+|---|---|
+| POST /login | 本文はパスワード。成功でSecure・HttpOnly・SameSite=StrictのCookieを発行。誤りは401 |
+| GET /session | Cookieが有効なら204、それ以外は401 |
+| GET /workspace | 認証済みのタブ構成。初回はrevisionだけが0 |
+| PUT /workspace | revision、labels、orderを検証。成功時はrevisionを1増やしてファイルを置換。競合は409と最新状態、不正な構成は400 |
+| WSS /term?tab=識別子 | CookieとOriginを検証。tmuxの名前を指定してPTYに接続。入力とサイズはJSON、出力はバイナリ |
+
+POST、PUT、WSSのOriginはHTTPSの接続先と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
+
+## タブの識別
+
+例ではmugiというtmuxセッションにRuneを表示する。orderは開いているセッション名の重複なしの配列。labelsは閉じたものも含む全9キーの一対一の対応。voidは互換用で、通常の抽選は8人。選択タブ、文字サイズ、画面の待機判定は共有しない。
+
+```json
+{
+  "revision": 3,
+  "order": ["mugi", "sora"],
+  "labels": {
+    "mugi": "rune", "rune": "mugi", "sora": "sora",
+    "yuzu": "yuzu", "nagi": "nagi", "haru": "haru",
+    "kiri": "kiri", "kiku": "kiku", "void": "void"
+  }
+}
+```
+
+表示中のPWAとClientは約2秒間隔で確認する。競合は先に保存されたホスト側を優先する。既存環境の移行で使った `provisional` は一時的なフラグ。新規ホストでは自動的にtmux一覧を列挙しない。初回保存はPWAから行う。
+
+入力例は `{"data":"pwd\r"}`、リサイズは `{"cols":90,"rows":32}`。サーバー側は各辺を2〜500に制限する。通信の切断時は接続用プロセスを終了する。tmuxサーバー名は `poke-pwa`。同じ名前を再度指定すれば既存セッションに接続し、存在しなければ新規作成する。

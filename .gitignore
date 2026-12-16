@@ -1,0 +1,21 @@
+# Machine state and credentials
+/private/
+/env/
+/.venv/
+/captures/
+/tmp/
+**/.DS_Store
+*.log
+__pycache__/
+*.py[cod]
+node_modules/
+.env
+.env.*
+*.cer
+*.csr
+*.der
+*.key
+*.pem
+*.p12
+password.txt
+workspace.json
