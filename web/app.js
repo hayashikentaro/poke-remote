@@ -351,14 +351,36 @@ document.addEventListener('keydown',e=>{
   else return
   e.preventDefault()
 },true)
-function isCursorRow(terminal, finger){
+function cursorRowBounds(terminal){
   const screen=terminal.element.querySelector('.xterm-screen').getBoundingClientRect()
   const {baseY,cursorY,viewportY}=terminal.buffer.active
   const row=baseY+cursorY-viewportY
-  const cellHeight=screen.height/terminal.rows
-  const top=screen.top+row*cellHeight
-  return row>=0&&row<terminal.rows&&finger.clientX>=screen.left&&finger.clientX<screen.right&&
-    finger.clientY>=top&&finger.clientY<top+cellHeight
+  if(row<0||row>=terminal.rows||!screen.height)return
+  const height=screen.height/terminal.rows
+  return {screen,height,offset:row*height}
+}
+function isCursorRow(terminal,finger){
+  const bounds=cursorRowBounds(terminal)
+  if(!bounds)return false
+  const {screen,height,offset}=bounds
+  const top=screen.top+offset
+  return finger.clientX>=screen.left&&finger.clientX<screen.right&&
+    finger.clientY>=top&&finger.clientY<top+height
+}
+function enableNativePaste(terminal){
+  const textarea=terminal.textarea
+  function positionInput(){
+    const bounds=cursorRowBounds(terminal)
+    textarea.classList.toggle('touch-paste-target',!!bounds)
+    if(!bounds)return
+    const {screen,height,offset}=bounds
+    textarea.style.setProperty('--poke-input-top',offset+'px')
+    textarea.style.setProperty('--poke-input-width',screen.width+'px')
+    textarea.style.setProperty('--poke-input-height',height+'px')
+  }
+  terminal.onRender(positionInput)
+  terminal.onCursorMove(positionInput)
+  positionInput()
 }
 function enableTouchScroll(s){
   let gesture
@@ -430,7 +452,10 @@ function add(name){
     throw error
   }
   const s={name,t,el,button,fit:fitAddon}
-  if(globalThis.navigator?.maxTouchPoints>0)enableTouchScroll(s)
+  if(globalThis.navigator?.maxTouchPoints>0){
+    enableTouchScroll(s)
+    enableNativePaste(t)
+  }
   buildTab(s)
   $('tabs').append(button)
   sessions.push(s)

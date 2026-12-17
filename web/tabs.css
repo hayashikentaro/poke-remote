@@ -318,3 +318,20 @@ section .xterm{height:100%}
   padding:0;
   text-align:center;
 }
+
+/* The native edit menu needs an editable element under the finger. */
+.xterm .xterm-helper-textarea.touch-paste-target{
+  top:var(--poke-input-top)!important;
+  left:0!important;
+  width:var(--poke-input-width)!important;
+  height:var(--poke-input-height)!important;
+  z-index:2!important;
+  opacity:1;
+  background:transparent;
+  color:transparent;
+  caret-color:transparent;
+  font-size:16px;
+  -webkit-user-select:text;
+  user-select:text;
+  -webkit-touch-callout:default;
+}
