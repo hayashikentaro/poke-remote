@@ -45,6 +45,16 @@ assert.equal(await status.evaluate(button=>getComputedStyle(button,'::after').an
 await status.tap()
 assert.equal(await status.getAttribute('data-connection'),'online')
 
+assert.deepEqual(await page.evaluate(()=>{
+  terminalInputs.length=0
+  for(const deltaY of [-12,-12,48]){
+    active.el.dispatchEvent(new WheelEvent('wheel',{deltaY,bubbles:true,cancelable:true}))
+  }
+  active.el.dispatchEvent(new WheelEvent('wheel',{deltaY:60,ctrlKey:true,bubbles:true,cancelable:true}))
+  const sent=terminalInputs.slice()
+  terminalInputs.length=0
+  return sent
+}),['\x1b[993~','\x1b[994~\x1b[994~'])
 const key=text=>page.locator('#keys button').getByText(text,{exact:true})
 assert.deepEqual(await page.locator('#keys button').allTextContents(),['Esc','^C','Shift+←','↑','↓','←','→','−','＋'])
 await key('^C').tap()

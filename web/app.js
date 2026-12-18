@@ -351,6 +351,24 @@ document.addEventListener('keydown',e=>{
   else return
   e.preventDefault()
 },true)
+function enableWheelScroll(s){
+  let remainder=0
+  s.el.addEventListener('wheel',event=>{
+    if(active!==s||s.ws?.readyState!==1||event.ctrlKey||event.metaKey||
+      Math.abs(event.deltaY)<=Math.abs(event.deltaX))return
+    event.preventDefault()
+    event.stopPropagation()
+    const delta=event.deltaMode===1?event.deltaY*24:
+      event.deltaMode===2?event.deltaY*s.t.rows*24:event.deltaY
+    if(Math.sign(remainder)!==Math.sign(delta))remainder=0
+    remainder+=delta
+    const steps=Math.min(12,Math.floor(Math.abs(remainder)/24))
+    if(!steps)return
+    const sequence=remainder<0?'\x1b[993~':'\x1b[994~'
+    remainder=Math.sign(remainder)*(Math.abs(remainder)%24)
+    s.ws.send(JSON.stringify({data:sequence.repeat(steps)}))
+  },{capture:true,passive:false})
+}
 function cursorRowBounds(terminal){
   const screen=terminal.element.querySelector('.xterm-screen').getBoundingClientRect()
   const {baseY,cursorY,viewportY}=terminal.buffer.active
@@ -452,6 +470,7 @@ function add(name){
     throw error
   }
   const s={name,t,el,button,fit:fitAddon}
+  enableWheelScroll(s)
   if(globalThis.navigator?.maxTouchPoints>0){
     enableTouchScroll(s)
     enableNativePaste(t)

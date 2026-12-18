@@ -2,7 +2,7 @@ const vm=require('node:vm'),assert=require('node:assert/strict')
 const {Terminal}=require('./web/xterm.js')
 const nodes={},timers=[]
 function element(){
-  return {setAttribute(){},textContent:'',children:[],dataset:{},style:{setProperty(){}},classList:{toggle(){},remove(){}},getBoundingClientRect(){return {left:0,right:0}},
+  return {addEventListener(){},setAttribute(){},textContent:'',children:[],dataset:{},style:{setProperty(){}},classList:{toggle(){},remove(){}},getBoundingClientRect(){return {left:0,right:0}},
     append(e){this.children.push(e);e.remove=()=>this.children.splice(this.children.indexOf(e),1)}}
 }
 let fail=true,state={revision:0}

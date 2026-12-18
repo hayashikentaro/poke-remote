@@ -657,6 +657,28 @@ function TerminalSurface({
       });
       cleanupTasks.push(() => inputDisposable.dispose());
 
+      let wheelRemainder = 0;
+      const scrollTerminal = (event: WheelEvent) => {
+        if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const delta = event.deltaMode === 1 ? event.deltaY * 24 :
+          event.deltaMode === 2 ? event.deltaY * terminal.rows * 24 : event.deltaY;
+        if (Math.sign(wheelRemainder) !== Math.sign(delta)) wheelRemainder = 0;
+        wheelRemainder += delta;
+        const steps = Math.min(12, Math.floor(Math.abs(wheelRemainder) / 24));
+        if (!steps) return;
+        const sequence = wheelRemainder < 0 ? "\x1b[993~" : "\x1b[994~";
+        wheelRemainder = Math.sign(wheelRemainder) * (Math.abs(wheelRemainder) % 24);
+        void invoke("write_to_session", {
+          id: session.id,
+          data: Array.from(terminalInputEncoder.encode(sequence.repeat(steps)))
+        }).catch(() => undefined);
+      };
+      container.addEventListener("wheel", scrollTerminal, { capture: true, passive: false });
+      cleanupTasks.push(() => container.removeEventListener("wheel", scrollTerminal, true));
+
+
       resizeObserver = new ResizeObserver(fitAndResize);
       resizeObserver.observe(container);
       cleanupTasks.push(() => resizeObserver?.disconnect());
