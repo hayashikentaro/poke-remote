@@ -56,10 +56,11 @@ assert.deepEqual(await page.evaluate(()=>{
   return sent
 }),['\x1b[993~','\x1b[994~\x1b[994~'])
 const key=text=>page.locator('#keys button').getByText(text,{exact:true})
-assert.deepEqual(await page.locator('#keys button').allTextContents(),['Esc','^C','Shift+←','/status','/model','↑','↓','←','→','−','＋'])
+assert.deepEqual(await page.locator('#keys button').allTextContents(),['Esc','^C','Shift+←','/status','/model','↑','↓','←','→','Enter','−','＋'])
 await key('^C').tap()
 await key('Shift+←').tap()
-assert.deepEqual(await page.evaluate(()=>terminalInputs.filter(data=>data!=='\x1b[I')),['\x03','\x1b[1;2D'])
+await key('Enter').tap()
+assert.deepEqual(await page.evaluate(()=>terminalInputs.filter(data=>data!=='\x1b[I')),['\x03','\x1b[1;2D','\r'])
 for(const command of ['/status','/model']){
   await page.evaluate(()=>{terminalInputs.length=0})
   await key(command).tap()
