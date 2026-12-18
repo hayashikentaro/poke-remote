@@ -291,6 +291,7 @@ function showConnection(ws){
 }
 function select(s){
   const prev=active
+  if(prev&&prev!==s)prev.shortcutPending=undefined
   active=s
   if(prev&&prev!==s&&sessions.includes(prev))attention(prev)
   attention(s)
@@ -479,18 +480,33 @@ function add(name){
   $('tabs').append(button)
   sessions.push(s)
   t.onData(data=>{
+    s.shortcutPending=undefined
     if(s.ws?.readyState===1)for(const part of data.match(/[\s\S]{1,4000}/gu)||[])s.ws.send(JSON.stringify({data:part}))
   })
   select(s);connect(s)
   $('plus').disabled=!unused().length
 }
-const keys={Esc:'\x1b','^C':'\x03','Shift+←':'\x1b[1;2D','↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','−':-1,'＋':1}
+// Let Codex finish interpreting the command text before submitting it.
+function runShortcut(s,command){
+  const ws=s.ws
+  if(ws?.readyState!==1||s.shortcutPending)return
+  s.t.input(command,true)
+  const pending={}
+  s.shortcutPending=pending
+  setTimeout(()=>{
+    if(s.shortcutPending!==pending)return
+    s.shortcutPending=undefined
+    if(active===s&&s.ws===ws&&ws.readyState===1)s.t.input('\r',true)
+  },220)
+}
+const keys={Esc:'\x1b','^C':'\x03','Shift+←':'\x1b[1;2D','/status':'/status','/model':'/model','↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C','−':-1,'＋':1}
 for(const [key,value] of Object.entries(keys)){
   const b=document.createElement('button');b.textContent=key
   b.onpointerdown=e=>e.preventDefault()
   b.onclick=()=>{
     if(!active)return
     if(typeof value==='number')resizeFont(value)
+    else if(value.startsWith('/'))runShortcut(active,value)
     else active.t.input(value,true)
     if(globalThis.navigator?.maxTouchPoints>0)active.t.blur()
     else active.t.focus()
