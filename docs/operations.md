@@ -67,3 +67,7 @@ Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4�
 - **IP変更・有効期限切れ**　証明書は365日有効。停止後に `private/` を保護して退避し、serverディレクトリで `bash certificates.sh` を実行するとCAとパスワードも更新される。新しい公開CAを各端末へ配布し、古い信頼設定を削除する。既存のworkspace.jsonは残す。
 - **403**　サーバーはホストのLANのIPv4と先頭3オクテットが一致する送信元、所定のHost、変更系リクエストなどのOriginを検証する。ネットワークや接続先を見直す。認証やTLS検証を無効化しない。
 - **バックアップ**　通常のGit履歴からはタブを復元できない。必要に応じ `private/workspace.json` を個別に保護して退避する。タブ情報に端末履歴や実行中のプロセスは含まれない。
+
+### 画面更新の調査
+
+`touch server/private/frontend-trace` で1時間、配信中のホストの `server/private/server.log` に時刻、接続元IPv4の末尾、端末種別の推定、HTML・JSの取得、更新確認、ログイン、同期のHTTPステータスを記録する。同期は接続元ごとに15秒に1回まで。入力内容、Cookie、任意のクエリ文字列は記録しない。早期停止は `rm server/private/frontend-trace`。

@@ -1,3 +1,4 @@
+import time
 import json, asyncio, os, pty, ssl, struct, subprocess, termios, fcntl, secrets, signal
 from pathlib import Path
 from aiohttp import web, WSMsgType
@@ -9,6 +10,34 @@ ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).
 host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
 password = Path('private/password.txt').read_bytes().strip()
 token = secrets.token_hex(32)
+
+# Opt-in local troubleshooting. Never log input, cookies or full URLs.
+trace_until = root / 'private/frontend-trace'
+last_poll = {}
+
+async def trace_frontend(req, response):
+    if req.path not in ('/', '/index.html', '/app.js', '/workspace', '/login'):
+        return
+    now = time.time()
+    try:
+        if now - trace_until.stat().st_mtime > 3600:
+            return
+    except OSError:
+        return
+    peer = req.remote.split('.')[-1]
+    route = req.path
+    if route == '/workspace':
+        if now - last_poll.get(peer, 0) < 15:
+            return
+        last_poll[peer] = now
+    if route == '/app.js':
+        version = req.query.get('v', '')
+        route += '?v=' + (version if version.isdecimal() and len(version)<=5 else '?')
+    elif 'frontend-check' in req.query:
+        route = 'update-check'
+    ua = req.headers.get('User-Agent','')
+    device = 'iPad' if 'iPad' in ua else 'iPhone' if 'iPhone' in ua else 'other'
+    print(time.strftime('%H:%M:%S'), 'frontend', peer, device, route, response.status, flush=True)
 
 @web.middleware
 async def guard(req, handler):
@@ -167,6 +196,7 @@ async def index(req):
 async def session(req):
     return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)
 app = web.Application(middlewares=[guard],client_max_size=1024)
+app.on_response_prepare.append(trace_frontend)
 app.router.add_get("/session",session)
 app.router.add_get('/workspace',workspace)
 app.router.add_put('/workspace',workspace)

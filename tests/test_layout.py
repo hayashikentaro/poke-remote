@@ -29,6 +29,17 @@ async def check():
                 spec.loader.exec_module(host)
             headers = {"Host": "127.0.0.1:8843", "Origin": "https://127.0.0.1:8843"}
             async with TestClient(TestServer(host.app), headers=headers) as client:
+                with patch('builtins.print') as log:
+                    await client.get('/app.js?v=27')
+                    log.assert_not_called()
+                    (private / 'frontend-trace').touch()
+                    await client.get('/app.js?v=27&secret=hidden')
+                    await client.get('/?frontend-check=123')
+                    await client.get('/workspace')
+                    await client.get('/workspace')
+                    assert [call.args[4:] for call in log.call_args_list] == [
+                        ('/app.js?v=27', 200), ('update-check', 200), ('/workspace', 401)]
+                    (private / 'frontend-trace').unlink()
                 for route, file in (("/", "index.html"), ("/app.js", "app.js"), ("/icon.png", "icon.png")):
                     response = await client.get(route)
                     assert response.status == 200
