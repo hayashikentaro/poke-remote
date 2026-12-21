@@ -134,8 +134,8 @@ impl Host {
         let directory = PathBuf::from(std::env::var_os("HOME").ok_or("HOME unavailable")?)
             .join("Projects/poke-remote/server/private");
         let cert = fs::read(directory.join("Poke.cer")).map_err(|_| "Poke.cer が見つかりません")?;
-        let ip = std::process::Command::new("/usr/sbin/ipconfig")
-            .args(["getifaddr", "en0"])
+        let ip = std::process::Command::new("/bin/bash")
+            .arg(directory.join("../lan-ip.sh"))
             .output()
             .map_err(err)?;
         let ip = String::from_utf8_lossy(&ip.stdout)

@@ -10,7 +10,7 @@ def dialog(message,hidden=False):
     if r.returncode: raise SystemExit(1)
     return r.stdout.removesuffix(b'\n')
 def verify(value):
-    ip=sp.check_output(['/usr/sbin/ipconfig','getifaddr','en0'],text=True).strip()
+    ip=sp.check_output(['/bin/bash','lan-ip.sh'],text=True).strip()
     origin='https://'+ip+':8843'
     req=urllib.request.Request(origin+'/login',value,headers={'Origin':origin})
     with urllib.request.urlopen(req,context=ssl.create_default_context(cafile='private/ca.pem'),timeout=3) as r:

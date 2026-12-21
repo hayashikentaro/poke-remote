@@ -9,7 +9,7 @@
 ```sh
 cd ~/Projects/poke-remote/server
 launchctl list local.poke.pwa
-ipconfig getifaddr en0
+bash lan-ip.sh
 tmux -L poke-pwa list-sessions
 openssl x509 -in private/server.pem -noout -dates -ext subjectAltName
 ```
@@ -18,7 +18,7 @@ openssl x509 -in private/server.pem -noout -dates -ext subjectAltName
 
 ## 初めてホストを構築する場合
 
-1. macOSにPython 3.14、OpenSSL 3、tmuxを用意する。Codexを使う場合はMac側にCLIを導入してサインインしておく。Poke Clientのlocalhost指定は上記の配置とen0を使う。
+1. macOSにPython 3.14、OpenSSL 3、tmuxを用意する。Codexを使う場合はMac側にCLIを導入してサインインしておく。Poke Clientのlocalhost指定は上記の配置と既定のLANインターフェースを使う。
 2. 次のコマンドで仮想環境を作る。起動スクリプトが参照するのは `env`。
 3. 新規環境だけで `bash certificates.sh` を実行する。この処理はCA、サーバーの鍵と証明書、接続パスワードを生成し、CA秘密鍵を破棄する。既存の同名ファイルは上書きされる。
 
@@ -51,7 +51,7 @@ Client起動前に同名ジョブが登録済みなら、Clientは所有権を�
 ## iPad・iPhoneから接続
 
 1. Macから対象端末に `private/Poke.cer` だけをAirDropする。自分で発行した証明書であることを確認し、プロファイルをインストール。「設定 → 一般 → 情報 → 証明書信頼設定」で該当するPoke Local CAを信頼する。
-2. Macで `printf 'https://%s:8843/\n' "$(ipconfig getifaddr en0)"` を実行し、表示されたURLを同じLANのSafariで開く。
+2. Macで `printf 'https://%s:8843/\n' "$(bash lan-ip.sh)"` を実行し、表示されたURLを同じLANのSafariで開く。
 3. 共有メニューの「ホーム画面に追加」で「ウェブアプリとして開く」を有効にする。ホーム画面から開き、Macで管理する `private/password.txt` のパスワードを入力する。鍵・パスワードファイルを配布しない。
 
 ホーム画面でPokeの画像が表示されない場合は、iPadとiPhoneで動作確認済みの[アイコン埋め込みWebクリップ手順](resume.md#ipadiphoneのホーム画面アイコン)を使う。
@@ -62,7 +62,7 @@ Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4�
 
 - **閉じたタブが復帰する**　`launchctl list local.poke.pwa` で統合版の `server/run.sh` が稼働しているか確認する。Mac版は `/Applications/Poke Client.app` から起動し、iPad・iPhoneはPokeを開き直す。旧版からの切り替え手順は[移行ガイド](migration.md)を参照。
 - **パスワード変更**　ジョブ稼働中に `env/bin/python tools/change_password.py` を実行し、Macの非表示ダイアログで2回入力する。サーバーを再起動し、ログインを確認する。失敗時には旧ファイルへの復旧を試みる。PWAは再ログインし、リモートClientの保存パスワードも更新する。
-- **接続が切れた**　Cookieの期限は30日。プロセス再起動で認証トークンが変わるため期限内でも再ログインが必要。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、en0のアドレスを確認する。
+- **接続が切れた**　Cookieの期限は30日。プロセス再起動で認証トークンが変わるため期限内でも再ログインが必要。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、LANのアドレスを確認する。
 - **IP変更・有効期限切れ**　証明書は365日有効。停止後に `private/` を保護して退避し、serverディレクトリで `bash certificates.sh` を実行するとCAとパスワードも更新される。新しい公開CAを各端末へ配布し、古い信頼設定を削除する。既存のworkspace.jsonは残す。
-- **403**　サーバーはen0のIPv4と先頭3オクテットが一致する送信元、所定のHost、変更系リクエストなどのOriginを検証する。ネットワークや接続先を見直す。認証やTLS検証を無効化しない。
+- **403**　サーバーはホストのLANのIPv4と先頭3オクテットが一致する送信元、所定のHost、変更系リクエストなどのOriginを検証する。ネットワークや接続先を見直す。認証やTLS検証を無効化しない。
 - **バックアップ**　通常のGit履歴からはタブを復元できない。必要に応じ `private/workspace.json` を個別に保護して退避する。タブ情報に端末履歴や実行中のプロセスは含まれない。

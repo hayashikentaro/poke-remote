@@ -5,7 +5,7 @@ from aiohttp import web, WSMsgType
 root = Path(__file__).resolve().parent
 web_root = root.parent / 'web'
 os.chdir(root)
-ip = subprocess.check_output(['ipconfig','getifaddr','en0'], text=True).strip()
+ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).strip()
 host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
 password = Path('private/password.txt').read_bytes().strip()
 token = secrets.token_hex(32)

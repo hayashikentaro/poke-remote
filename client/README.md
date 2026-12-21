@@ -36,7 +36,7 @@ locally. Enable automatic connection to skip this screen on subsequent launches.
 
 - **localhost** selects the Poke PWA installation at `~/Projects/poke-remote/server`.
   Install and configure it first. The Mac must be on the trusted LAN matching the
-  certificate on en0. Local mode uses its LAN IP and port 8843 so iPad can share
+  certificate on the active LAN interface. Local mode uses its LAN IP and port 8843 so iPad can share
   the same listener. On connection refusal the client starts `run.sh` via the
   per-user launchd label `local.poke.pwa`. When the main window closes or the app quits, the
   client removes only its own launchd registration. This disconnects every

@@ -3,7 +3,7 @@ set -eu
 umask 077
 mkdir -p private
 cd private
-ip=$(ipconfig getifaddr en0)
+ip=$(/bin/bash ../lan-ip.sh)
 host=$(scutil --get LocalHostName).local
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/ca.key"; rmdir "$tmp"' EXIT
