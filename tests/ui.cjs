@@ -178,7 +178,7 @@ assert.deepEqual(await page.evaluate(async()=>{
   terminalInputs.length=0
   const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
   async function typeImeSpace(data,cancelable){
-    textarea.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',keyCode:229,bubbles:true,cancelable:true}))
+    textarea.dispatchEvent(new KeyboardEvent('keydown',{key:data,code:'Unidentified',keyCode:229,bubbles:true,cancelable:true}))
     await tick()
     const inputOptions={data,inputType:'insertText',bubbles:true,composed:true}
     if(textarea.dispatchEvent(new InputEvent('beforeinput',{...inputOptions,cancelable}))){
@@ -188,12 +188,16 @@ assert.deepEqual(await page.evaluate(async()=>{
     await tick()
   }
   await typeImeSpace(' ',true)
+  await typeImeSpace('　',true)
   await typeImeSpace('　',false)
+  const clipboard=new DataTransfer()
+  clipboard.setData('text/plain','あ　い')
+  textarea.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}))
   textarea.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))
   textarea.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',keyCode:229,isComposing:true,bubbles:true}))
   const conversionAllowed=textarea.dispatchEvent(new InputEvent('beforeinput',{data:' ',inputType:'insertText',isComposing:true,cancelable:true,bubbles:true}))
   return [terminalInputs,textarea.value,conversionAllowed]
-}),[[' ','　'],'',true])
+}),[[' ',' ',' ','あ　い'],'',true])
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
