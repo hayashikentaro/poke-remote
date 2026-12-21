@@ -63,7 +63,7 @@ Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4�
 - **閉じたタブが復帰する**　`launchctl list local.poke.pwa` で統合版の `server/run.sh` が稼働しているか確認する。Mac版は `/Applications/Poke Client.app` から起動し、iPad・iPhoneはPokeを開き直す。旧版からの切り替え手順は[移行ガイド](migration.md)を参照。
 - **パスワード変更**　ジョブ稼働中に `env/bin/python tools/change_password.py` を実行し、Macの非表示ダイアログで2回入力する。サーバーを再起動し、ログインを確認する。失敗時には旧ファイルへの復旧を試みる。PWAは再ログインし、リモートClientの保存パスワードも更新する。
 - **Web版の更新**　HTMLは毎回サーバー側の最新版を取得する設定。Pokeは前面復帰時と表示中30秒ごとにJS・CSSの参照先を確認して、版が変わったら入力や保存処理が終わった時点で画面を読み直す。
-- **接続が切れた**　Cookieの期限は30日。プロセス再起動で認証トークンが変わるため期限内でも再ログインが必要。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、LANのアドレスを確認する。
+- **接続が切れた**　Cookieの期限は30日。ホストの認証トークンは private/auth-token.json（権限0600）に保存し、ホスト再起動後も同じCookieを受け付ける。パスワード変更時はトークンを更新する。画面復帰後の再接続、Macのスリープ状態、`private/server.log`、LANのアドレスを確認する。
 - **IP変更・有効期限切れ**　証明書は365日有効。停止後に `private/` を保護して退避し、serverディレクトリで `bash certificates.sh` を実行するとCAとパスワードも更新される。新しい公開CAを各端末へ配布し、古い信頼設定を削除する。既存のworkspace.jsonは残す。
 - **403**　サーバーはホストのLANのIPv4と先頭3オクテットが一致する送信元、所定のHost、変更系リクエストなどのOriginを検証する。ネットワークや接続先を見直す。認証やTLS検証を無効化しない。
 - **バックアップ**　通常のGit履歴からはタブを復元できない。必要に応じ `private/workspace.json` を個別に保護して退避する。タブ情報に端末履歴や実行中のプロセスは含まれない。
@@ -71,3 +71,7 @@ Mac版は⌘, から接続設定を開く。別のMacからはホストのIPv4�
 ### 画面更新の調査
 
 `touch server/private/frontend-trace` で1時間、配信中のホストの `server/private/server.log` に時刻、接続元IPv4の末尾、端末種別の推定、HTML・JSの取得、更新確認、ログイン、同期のHTTPステータスを記録する。同期は接続元ごとに15秒に1回まで。入力内容、Cookie、任意のクエリ文字列は記録しない。早期停止は `rm server/private/frontend-trace`。
+
+### PWAの自動更新
+
+ホストは web/ のファイル内容から版識別子を自動生成する。HTMLは no-store で返し、HTMLから読み込むローカル資産には版識別子を付ける。通常の /workspace 同期応答に X-Poke-Frontend が含まれ、実行中の版と異なる場合は入力欄のフォーカス、ダイアログ、未保存のタブ変更が解消した時点で新しいURLへ移動する。選択タブと認証Cookieを維持する。旧版には更新検知機能がないため、初回のみ最新版のHTMLを読み込む必要がある。

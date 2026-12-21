@@ -1,4 +1,6 @@
 import time
+import hashlib, hmac, re, tempfile
+from functools import lru_cache
 import json, asyncio, os, pty, ssl, struct, subprocess, termios, fcntl, secrets, signal
 from pathlib import Path
 from aiohttp import web, WSMsgType
@@ -9,7 +11,44 @@ os.chdir(root)
 ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).strip()
 host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
 password = Path('private/password.txt').read_bytes().strip()
-token = secrets.token_hex(32)
+def token_record(value):
+    return {'token': value, 'password_binding': hmac.new(bytes.fromhex(value), password, hashlib.sha256).hexdigest()}
+
+def load_token():
+    path = root / 'private/auth-token.json'
+    try:
+        record = json.loads(path.read_text())
+        value = record['token']
+        if len(value) == 64 and secrets.compare_digest(record['password_binding'], token_record(value)['password_binding']):
+            return value
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    value = secrets.token_hex(32)
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as out:
+        json.dump(token_record(value), out)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+    return value
+
+token = load_token()
+
+@lru_cache(maxsize=128)
+def asset_digest(path, mtime, size):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def frontend_version():
+    digest = hashlib.sha256()
+    for path in sorted(web_root.rglob('*')):
+        if path.is_file():
+            stat = path.stat()
+            digest.update(str(path.relative_to(web_root)).encode())
+            digest.update(asset_digest(path, stat.st_mtime_ns, stat.st_size).encode())
+    return digest.hexdigest()[:24]
+
+def frontend_headers():
+    return {'Cache-Control':'no-store', 'X-Poke-Frontend':frontend_version()}
+
 
 # Opt-in local troubleshooting. Never log input, cookies or full URLs.
 trace_until = root / 'private/frontend-trace'
@@ -32,7 +71,7 @@ async def trace_frontend(req, response):
         last_poll[peer] = now
     if route == '/app.js':
         version = req.query.get('v', '')
-        route += '?v=' + (version if version.isdecimal() and len(version)<=5 else '?')
+        route += '?v=' + (version if re.fullmatch(r'[0-9a-f]{1,24}', version) else '?')
     elif 'frontend-check' in req.query:
         route = 'update-check'
     ua = req.headers.get('User-Agent','')
@@ -123,7 +162,7 @@ async def workspace(req):
         else:
             current = dict(revision=current['revision']+1, labels=incoming['labels'], order=incoming['order'])
             store_state(current)
-    return web.json_response(current, status=status, headers={'Cache-Control':'no-store'})
+    return web.json_response(current, status=status, headers=frontend_headers())
 
 async def terminal(req):
     if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
@@ -191,7 +230,13 @@ async def terminal(req):
     return ws
 
 async def index(req):
-    return web.FileResponse(web_root / 'index.html', headers={'Cache-Control':'no-store'})
+    version = frontend_version()
+    html = (web_root / 'index.html').read_text()
+    html = html.replace('content="frontend-version"', f'content="{version}"')
+    # Version every linked local asset, including the libraries and CSS.
+    html = re.sub(r'(src|href)="(/[^"?]+)(?:\?[^"]*)?"',
+                  lambda m: f'{m[1]}="{m[2]}?v={version}"', html)
+    return web.Response(text=html, content_type='text/html', headers=frontend_headers())
 
 async def session(req):
     return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)

@@ -61,6 +61,8 @@ async function check(){
       dirty=false
     }
     const r=await fetch('/workspace',opts)
+    const version=r.headers?.get('X-Poke-Frontend')
+    if(version&&version!==loadedFrontend)pendingFrontend=version
     if(r.status===401){
       dirty=dirty||writing
       if(!$('login').open)$('login').showModal()
@@ -93,7 +95,7 @@ async function check(){
   }finally{
     syncing=false
     if(again){again=false;check()}
-    else if(updateDue)checkFrontendUpdate()
+    else checkFrontendUpdate()
   }
 }
 setInterval(()=>{if(!document.hidden&&!$('login').open)check()},2000)
@@ -400,7 +402,7 @@ function observeSpace(s){
   function show(step){
     if(document.activeElement!==area)return
     steps.push(step)
-    mark.textContent='v32 '+mode+' '+steps.slice(-6).join(' → ')
+    mark.textContent=loadedFrontend.slice(0,8)+' '+mode+' '+steps.slice(-6).join(' → ')
   }
   area.addEventListener('focus',()=>{
     document.body.append(mark)
@@ -624,41 +626,16 @@ function layout(){
     fit()
   })
 }
-// A Home Screen web app can resume the previous document without navigating.
-function frontendVersion(page){
-  const script=page.querySelector?.('script[src^="/app.js"]')?.getAttribute('src')
-  const style=page.querySelector?.('link[href^="/tabs.css"]')?.getAttribute('href')
-  return script&&style ? script+'|'+style : null
-}
-const loadedFrontend=frontendVersion(document)
-let checkingFrontend=false,updateDue=false
+// The server reports its current frontend digest on every workspace sync.
+const loadedFrontend=document.querySelector?.('meta[name="poke-frontend"]')?.content||''
+let pendingFrontend='',navigating=false
 const build=$('build')
-if(build)build.textContent+='/J32'
-async function checkFrontendUpdate(){
-  if(!loadedFrontend||checkingFrontend)return
-  updateDue=true
-  if(document.hidden||dirty||syncing||
+if(build)build.textContent=loadedFrontend.slice(0,8)
+function checkFrontendUpdate(){
+  if(!pendingFrontend||pendingFrontend===loadedFrontend||navigating||document.hidden||dirty||syncing||
     $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
-  updateDue=false
-  checkingFrontend=true
-  try{
-    // A unique URL also avoids relying on the standalone WebKit cache.
-    const response=await fetch('/?frontend-check='+Date.now(),{
-      cache:'no-store',signal:AbortSignal.timeout(8000)
-    })
-    if(!response.ok)return
-    const latest=frontendVersion(new DOMParser().parseFromString(await response.text(),'text/html'))
-    if(!latest||latest===loadedFrontend)return
-    updateDue=true
-    if(dirty||syncing||document.hidden||
-      $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
-    updateDue=false
-    location.replace('/?frontend='+encodeURIComponent(latest))
-  }catch{
-    // Offline clients will retry on foreground/back on the next interval.
-  }finally{
-    checkingFrontend=false
-  }
+  navigating=true
+  location.replace('/?frontend='+encodeURIComponent(pendingFrontend)+'&t='+Date.now())
 }
 if(globalThis.visualViewport)visualViewport.onresize=visualViewport.onscroll=layout
 globalThis.addEventListener?.('pageshow',()=>{layout();checkFrontendUpdate()})
@@ -674,6 +651,5 @@ document.addEventListener('click',event=>{
   if(event.target.closest('#screenArea'))return
   active.t.textarea.blur()
 })
-document.onvisibilitychange=()=>{if(!document.hidden){layout();checkFrontendUpdate();check();reportFocus()}}
-setInterval(checkFrontendUpdate,30000)
-layout();checkFrontendUpdate();check()
+document.onvisibilitychange=()=>{if(!document.hidden){layout();check();reportFocus()}}
+layout();check()

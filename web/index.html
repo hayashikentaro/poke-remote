@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11151c">
 <title>Poke</title>
+<meta name="poke-frontend" content="frontend-version">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180-v2.png">
 <link rel="manifest" href="/app.webmanifest?v=3">
 <link rel="stylesheet" href="/xterm.css">
@@ -17,14 +18,14 @@ main{flex:1;min-height:0;position:relative}section{position:absolute;inset:0;pad
 footer button{flex:1;justify-content:center}dialog{background:#18212e;color:white;border:1px solid #394658;border-radius:20px;padding:24px}dialog::backdrop{background:#0b1019ed}form{display:grid;gap:12px}form button{background:#94ebc4;color:#142332;justify-content:center}
 @media(max-width:650px){nav span{display:none}button{padding:0 9px}}
 @media(max-height:430px){button{height:32px}img{width:24px}header,nav,footer{padding:2px}}
-</style><link rel="stylesheet" href="/tabs.css?v=16">
+</style><link rel="stylesheet" href="/tabs.css">
 </head>
 <body>
 <dialog id="picker"></dialog>
-<header><nav id="tabs"></nav><small id="build" style="flex:none;font:12px system-ui;color:#edc476">H32</small><button id="plus">+</button><button id="status" type="button" data-connection="offline" aria-label="未接続"></button></header>
+<header><nav id="tabs"></nav><small id="build" style="flex:none;font:12px system-ui;color:#edc476"></small><button id="plus">+</button><button id="status" type="button" data-connection="offline" aria-label="未接続"></button></header>
 <div role="status" id="notice"></div><main id="screenArea"></main>
 <footer id="keys"></footer>
 <dialog id="login"><form id="auth"><img src="/icon.png"><strong>Poke · Macに接続</strong><input id="pw" type="password" autocomplete="current-password" placeholder="接続パスワード" required><button>接続する</button><small id="error"></small></form></dialog>
-<script src="/xterm.js"></script><script src="/addon-fit.js"></script><script src="/addon-unicode11.js"></script><script src="/addon-web-links.js"></script><script src="/themes.js"></script><script src="/app.js?v=32"></script>
+<script src="/xterm.js"></script><script src="/addon-fit.js"></script><script src="/addon-unicode11.js"></script><script src="/addon-web-links.js"></script><script src="/themes.js"></script><script src="/app.js"></script>
 </body>
 </html>

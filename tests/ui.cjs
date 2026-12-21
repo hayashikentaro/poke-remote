@@ -6,7 +6,7 @@ const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true
 const errors=[]
 page.on('pageerror',e=>{errors.push(e);console.log(e.message)})
 await page.addInitScript(()=>{Object.defineProperty(navigator,'platform',{value:'Unknown'});Object.defineProperty(navigator,'standalone',{value:true});Object.defineProperty(navigator,'maxTouchPoints',{value:5});Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
-let state={revision:0}
+let state={revision:0},serverVersion='111111111111111111111111'
 await page.route('**/workspace',r=>{
  if(r.request().method()==='PUT'){
    const update=r.request().postDataJSON()
@@ -19,18 +19,19 @@ await page.route('**/workspace',r=>{
    }
    state={...update,revision:state.revision+1}
  }
- return r.fulfill({json:state})
+ return r.fulfill({json:state,headers:{'X-Poke-Frontend':serverVersion}})
 })
 await page.route('https://poke.test/**', route => {
   const path = new URL(route.request().url()).pathname
   if (path === '/workspace') return route.fallback()
   if (path !== '/' && !/^\/[A-Za-z0-9_./-]+$/.test(path)) return route.abort()
   const file = require('path').join(__dirname, '../web', path === '/' ? 'index.html' : path)
+  if(path==='/')return route.fulfill({contentType:'text/html',body:require('fs').readFileSync(file,'utf8').replace('content="frontend-version"', 'content="'+serverVersion+'"')})
   return require('fs').existsSync(file) ? route.fulfill({path:file}) : route.abort()
 })
 await page.goto('https://poke.test/')
 page.setDefaultTimeout(2500)
-assert.equal(await page.textContent('#build'),'H32/J32')
+assert.equal(await page.textContent('#build'),'11111111')
 await page.tap('#plus')
 const status=page.locator('#status')
 assert.equal(await status.getAttribute('data-connection'),'online')
@@ -190,7 +191,7 @@ assert.deepEqual(await page.evaluate(async()=>{
   }
   await typeImeSpace(' ',true)
   await typeImeSpace('　',true)
-  if(!document.querySelector('.space-check')?.textContent.includes('v32 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
+  if(!document.querySelector('.space-check')?.textContent.includes('11111111 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
   await typeImeSpace('　',false)
   const clipboard=new DataTransfer()
   clipboard.setData('text/plain','あ　い')
@@ -200,29 +201,15 @@ assert.deepEqual(await page.evaluate(async()=>{
   const conversionAllowed=textarea.dispatchEvent(new InputEvent('beforeinput',{data:' ',inputType:'insertText',isComposing:true,cancelable:true,bubbles:true}))
   return [terminalInputs,textarea.value,conversionAllowed]
 }),[[' ',' ',' ','あ　い'],'',true])
-// A foreground page should pick up an updated asset URL without user reload.
-const nextHtml=require('fs').readFileSync(require('path').join(__dirname,'../web/index.html'),'utf8')
-  .replace('app.js?v=32','app.js?v=33')
-let updateRequests=0
-await page.route('**/?frontend-check=*',route=>{
-  updateRequests++
-  return route.fulfill({body:nextHtml,contentType:'text/html'})
-})
-await page.route('**/?frontend=*',route=>route.fulfill({body:nextHtml,contentType:'text/html'}))
-await page.evaluate(async()=>{
-  active.t.focus()
-  await checkFrontendUpdate()
-})
-assert.equal(updateRequests,0)
-await page.evaluate(()=>{active.t.blur()})
-await page.waitForFunction(()=>!syncing&&!checkingFrontend)
-await page.evaluate(()=>{
-  void check()
-  if(!syncing)throw Error('Expected workspace request in progress')
-  void checkFrontendUpdate()
-})
-await page.waitForURL('**/?frontend=*')
-assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=33')
+// The normal workspace poll detects a release and defers while typing.
+await page.evaluate(()=>active.t.focus())
+serverVersion='222222222222222222222222'
+await page.evaluate(()=>check())
+assert.equal(await page.textContent('#build'),'11111111')
+await page.evaluate(()=>active.t.blur())
+await page.evaluate(()=>{void check()})
+await page.waitForURL('**/?frontend=222222222222222222222222&t=*')
+assert.equal(await page.textContent('#build'),'22222222')
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}

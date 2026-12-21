@@ -43,7 +43,14 @@ async def check():
                 for route, file in (("/", "index.html"), ("/app.js", "app.js"), ("/icon.png", "icon.png")):
                     response = await client.get(route)
                     assert response.status == 200
-                    assert await response.read() == (root / "web" / file).read_bytes()
+                    if route == "/":
+                        version = host.frontend_version()
+                        html = await response.text()
+                        assert f'content="{version}"' in html
+                        assert f'/app.js?v={version}' in html
+                        assert response.headers['X-Poke-Frontend'] == version
+                    else:
+                        assert await response.read() == (root / "web" / file).read_bytes()
                 for route in ["/", "/index.html", "/?frontend-check=123"]:
                     response = await client.get(route)
                     assert response.status == 200
@@ -54,6 +61,13 @@ async def check():
                 response = await client.post("/login", data=b"fixture")
                 assert response.status == 200
                 cookies = {k: v.value for k, v in response.cookies.items()}
+                assert host.load_token() == cookies['__Host-poke']
+                assert (private / 'auth-token.json').stat().st_mode & 0o777 == 0o600
+                original_password = host.password
+                host.password = b'changed'
+                assert host.load_token() != cookies['__Host-poke']
+                host.password = original_password
+                assert host.load_token() != cookies['__Host-poke']
                 state = dict(revision=0, order=["mugi"], labels={n: n for n in host.slots})
                 assert (await client.put("/workspace", cookies=cookies, json=state)).status == 200
                 assert (private / "workspace.json").is_file()
