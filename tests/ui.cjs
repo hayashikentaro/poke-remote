@@ -30,6 +30,7 @@ await page.route('https://poke.test/**', route => {
 })
 await page.goto('https://poke.test/')
 page.setDefaultTimeout(2500)
+assert.equal(await page.textContent('#build'),'H32/J32')
 await page.tap('#plus')
 const status=page.locator('#status')
 assert.equal(await status.getAttribute('data-connection'),'online')
@@ -189,7 +190,7 @@ assert.deepEqual(await page.evaluate(async()=>{
   }
   await typeImeSpace(' ',true)
   await typeImeSpace('　',true)
-  if(!document.querySelector('.space-check')?.textContent.includes('v31 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
+  if(!document.querySelector('.space-check')?.textContent.includes('v32 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
   await typeImeSpace('　',false)
   const clipboard=new DataTransfer()
   clipboard.setData('text/plain','あ　い')
@@ -201,7 +202,7 @@ assert.deepEqual(await page.evaluate(async()=>{
 }),[[' ',' ',' ','あ　い'],'',true])
 // A foreground page should pick up an updated asset URL without user reload.
 const nextHtml=require('fs').readFileSync(require('path').join(__dirname,'../web/index.html'),'utf8')
-  .replace('app.js?v=31','app.js?v=32')
+  .replace('app.js?v=32','app.js?v=33')
 let updateRequests=0
 await page.route('**/?frontend-check=*',route=>{
   updateRequests++
@@ -215,9 +216,13 @@ await page.evaluate(async()=>{
 assert.equal(updateRequests,0)
 await page.evaluate(()=>{active.t.blur()})
 await page.waitForFunction(()=>!syncing&&!checkingFrontend)
-await page.evaluate(()=>{void checkFrontendUpdate()})
+await page.evaluate(()=>{
+  void check()
+  if(!syncing)throw Error('Expected workspace request in progress')
+  void checkFrontendUpdate()
+})
 await page.waitForURL('**/?frontend=*')
-assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=32')
+assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=33')
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}

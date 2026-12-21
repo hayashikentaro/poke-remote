@@ -93,6 +93,7 @@ async function check(){
   }finally{
     syncing=false
     if(again){again=false;check()}
+    else if(updateDue)checkFrontendUpdate()
   }
 }
 setInterval(()=>{if(!document.hidden&&!$('login').open)check()},2000)
@@ -399,7 +400,7 @@ function observeSpace(s){
   function show(step){
     if(document.activeElement!==area)return
     steps.push(step)
-    mark.textContent='v31 '+mode+' '+steps.slice(-6).join(' → ')
+    mark.textContent='v32 '+mode+' '+steps.slice(-6).join(' → ')
   }
   area.addEventListener('focus',()=>{
     document.body.append(mark)
@@ -630,10 +631,15 @@ function frontendVersion(page){
   return script&&style ? script+'|'+style : null
 }
 const loadedFrontend=frontendVersion(document)
-let checkingFrontend=false
+let checkingFrontend=false,updateDue=false
+const build=$('build')
+if(build)build.textContent+='/J32'
 async function checkFrontendUpdate(){
-  if(!loadedFrontend||checkingFrontend||document.hidden||dirty||syncing||
+  if(!loadedFrontend||checkingFrontend)return
+  updateDue=true
+  if(document.hidden||dirty||syncing||
     $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
+  updateDue=false
   checkingFrontend=true
   try{
     // A unique URL also avoids relying on the standalone WebKit cache.
@@ -642,8 +648,11 @@ async function checkFrontendUpdate(){
     })
     if(!response.ok)return
     const latest=frontendVersion(new DOMParser().parseFromString(await response.text(),'text/html'))
-    if(!latest||latest===loadedFrontend||dirty||syncing||document.hidden||
+    if(!latest||latest===loadedFrontend)return
+    updateDue=true
+    if(dirty||syncing||document.hidden||
       $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
+    updateDue=false
     location.replace('/?frontend='+encodeURIComponent(latest))
   }catch{
     // Offline clients will retry on foreground/back on the next interval.
