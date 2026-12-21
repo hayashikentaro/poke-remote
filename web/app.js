@@ -386,7 +386,8 @@ function isCursorRow(terminal,finger){
   return finger.clientX>=screen.left&&finger.clientX<screen.right&&
     finger.clientY>=top&&finger.clientY<top+height
 }
-// iOS IMEs can report a space via insertText after keyCode 229.
+// Japanese iOS keyboards emit U+3000 for a standalone space.
+// Send a normal terminal space and preserve text from composition or paste.
 function enableImeSpace(terminal){
   const textarea=terminal.textarea
   let imeKey=false
@@ -415,7 +416,7 @@ function enableImeSpace(terminal){
     if(!space)return
     if(event.cancelable){
       event.preventDefault()
-      terminal.input(event.data,true)
+      terminal.input(' ',true)
     }else{
       pending={value:textarea.value,start:textarea.selectionStart,end:textarea.selectionEnd,data:event.data}
     }
@@ -430,7 +431,7 @@ function enableImeSpace(terminal){
     event.stopImmediatePropagation()
     textarea.value=previous.value
     textarea.setSelectionRange(previous.start,previous.end)
-    terminal.input(event.data,true)
+    terminal.input(' ',true)
   },true)
 }
 function enableNativePaste(terminal){
