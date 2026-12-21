@@ -386,6 +386,39 @@ function isCursorRow(terminal,finger){
   return finger.clientX>=screen.left&&finger.clientX<screen.right&&
     finger.clientY>=top&&finger.clientY<top+height
 }
+// Local-only input diagnostics. Never display or store typed text.
+function observeSpace(s){
+  if(!globalThis.navigator?.maxTouchPoints)return
+  const area=s.t.textarea
+  const mark=document.createElement('span')
+  mark.className='space-check'
+  mark.style.cssText='position:fixed;right:4px;top:48px;z-index:9999;background:#18212e;color:#edc476;padding:4px;font:12px system-ui;pointer-events:none'
+  const mode=navigator.standalone||matchMedia('(display-mode: standalone)').matches?'単独':'Web'
+  const kind=value=>value===' '?'半角':value==='　'?'全角':value==='\u00a0'?'NBSP':'他'
+  let steps=[]
+  function show(step){
+    if(document.activeElement!==area)return
+    steps.push(step)
+    mark.textContent='v31 '+mode+' '+steps.slice(-6).join(' → ')
+  }
+  area.addEventListener('focus',()=>{
+    document.body.append(mark)
+    steps=[]
+    show('待機')
+  })
+  area.addEventListener('blur',()=>mark.remove())
+  for(const type of ['keydown','beforeinput','input']){
+    s.el.addEventListener(type,event=>{
+      if(event.target!==area)return
+      if(type==='keydown'){
+        steps=[]
+      }else if(type==='beforeinput'&&!steps.at(-1)?.startsWith('キー'))steps=[]
+      show((type==='keydown'?'キー'+(event.keyCode===229?'229':'他'):type==='beforeinput'?'前':'後')+
+        kind(event.key??event.data)+(event.isComposing?'変換中':''))
+    },true)
+  }
+  return data=>show((s.ws?.readyState===1?'送信':'未接続')+kind(data))
+}
 // Japanese iOS keyboards emit U+3000 for a standalone space.
 // Send a normal terminal space and preserve text from composition or paste.
 function enableImeSpace(terminal){
@@ -530,9 +563,11 @@ function add(name){
   buildTab(s)
   $('tabs').append(button)
   sessions.push(s)
+  const reportInput=observeSpace(s)
   t.onData(data=>{
     s.shortcutPending=undefined
     if(s.ws?.readyState===1)for(const part of data.match(/[\s\S]{1,4000}/gu)||[])s.ws.send(JSON.stringify({data:part}))
+    reportInput?.(data)
   })
   select(s);connect(s)
   $('plus').disabled=!unused().length

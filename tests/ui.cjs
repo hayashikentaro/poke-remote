@@ -189,6 +189,7 @@ assert.deepEqual(await page.evaluate(async()=>{
   }
   await typeImeSpace(' ',true)
   await typeImeSpace('　',true)
+  if(!document.querySelector('.space-check')?.textContent.includes('v31 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
   await typeImeSpace('　',false)
   const clipboard=new DataTransfer()
   clipboard.setData('text/plain','あ　い')
@@ -200,7 +201,7 @@ assert.deepEqual(await page.evaluate(async()=>{
 }),[[' ',' ',' ','あ　い'],'',true])
 // A foreground page should pick up an updated asset URL without user reload.
 const nextHtml=require('fs').readFileSync(require('path').join(__dirname,'../web/index.html'),'utf8')
-  .replace('app.js?v=30','app.js?v=31')
+  .replace('app.js?v=31','app.js?v=32')
 let updateRequests=0
 await page.route('**/?frontend-check=*',route=>{
   updateRequests++
@@ -216,7 +217,7 @@ await page.evaluate(()=>{active.t.blur()})
 await page.waitForFunction(()=>!syncing&&!checkingFrontend)
 await page.evaluate(()=>{void checkFrontendUpdate()})
 await page.waitForURL('**/?frontend=*')
-assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=31')
+assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=32')
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
