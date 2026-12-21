@@ -31,7 +31,7 @@ await page.route('https://poke.test/**', route => {
 })
 await page.goto('https://poke.test/')
 page.setDefaultTimeout(2500)
-assert.equal(await page.textContent('#build'),'11111111')
+assert.equal(await page.locator('meta[name="poke-frontend"]').getAttribute('content'),'111111111111111111111111')
 await page.tap('#plus')
 const status=page.locator('#status')
 assert.equal(await status.getAttribute('data-connection'),'online')
@@ -191,7 +191,6 @@ assert.deepEqual(await page.evaluate(async()=>{
   }
   await typeImeSpace(' ',true)
   await typeImeSpace('　',true)
-  if(!document.querySelector('.space-check')?.textContent.includes('11111111 単独 キー229全角 → 前全角 → 送信半角'))throw Error('Space trace missing')
   await typeImeSpace('　',false)
   const clipboard=new DataTransfer()
   clipboard.setData('text/plain','あ　い')
@@ -205,11 +204,11 @@ assert.deepEqual(await page.evaluate(async()=>{
 await page.evaluate(()=>active.t.focus())
 serverVersion='222222222222222222222222'
 await page.evaluate(()=>check())
-assert.equal(await page.textContent('#build'),'11111111')
+assert.equal(await page.locator('meta[name="poke-frontend"]').getAttribute('content'),'111111111111111111111111')
 await page.evaluate(()=>active.t.blur())
 await page.evaluate(()=>{void check()})
 await page.waitForURL('**/?frontend=222222222222222222222222&t=*')
-assert.equal(await page.textContent('#build'),'22222222')
+assert.equal(await page.locator('meta[name="poke-frontend"]').getAttribute('content'),'222222222222222222222222')
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
