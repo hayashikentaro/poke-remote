@@ -386,6 +386,53 @@ function isCursorRow(terminal,finger){
   return finger.clientX>=screen.left&&finger.clientX<screen.right&&
     finger.clientY>=top&&finger.clientY<top+height
 }
+// iOS IMEs can report a space via insertText after keyCode 229.
+function enableImeSpace(terminal){
+  const textarea=terminal.textarea
+  let imeKey=false
+  let composing=false
+  let pending
+  textarea.addEventListener('keydown',event=>{
+    imeKey=event.keyCode===229&&!event.isComposing&&!composing
+    pending=undefined
+  })
+  textarea.addEventListener('keyup',()=>{imeKey=false})
+  textarea.addEventListener('compositionstart',()=>{
+    composing=true
+    imeKey=false
+    pending=undefined
+  })
+  textarea.addEventListener('compositionend',()=>{composing=false})
+  textarea.addEventListener('blur',()=>{
+    imeKey=false
+    composing=false
+    pending=undefined
+  })
+  textarea.addEventListener('beforeinput',event=>{
+    const space=imeKey&&!composing&&!event.isComposing&&
+      event.inputType==='insertText'&&(event.data===' '||event.data==='　')
+    imeKey=false
+    if(!space)return
+    if(event.cancelable){
+      event.preventDefault()
+      terminal.input(event.data,true)
+    }else{
+      pending={value:textarea.value,start:textarea.selectionStart,end:textarea.selectionEnd,data:event.data}
+    }
+  })
+  // Capture before xterm reads the changed textarea, so its delayed IME handler
+  // sees the original value and cannot send the same space twice.
+  terminal.element.addEventListener('input',event=>{
+    if(event.target!==textarea||!pending)return
+    const previous=pending
+    pending=undefined
+    if(event.inputType!=='insertText'||event.isComposing||event.data!==previous.data)return
+    event.stopImmediatePropagation()
+    textarea.value=previous.value
+    textarea.setSelectionRange(previous.start,previous.end)
+    terminal.input(event.data,true)
+  },true)
+}
 function enableNativePaste(terminal){
   const textarea=terminal.textarea
   function positionInput(){
@@ -475,6 +522,9 @@ function add(name){
   if(globalThis.navigator?.maxTouchPoints>0){
     enableTouchScroll(s)
     enableNativePaste(t)
+    const navigatorInfo=globalThis.navigator
+    if(/iPhone|iPad|iPod/.test(navigatorInfo.userAgent)||
+      (navigatorInfo.platform==='MacIntel'&&navigatorInfo.maxTouchPoints>1))enableImeSpace(t)
   }
   buildTab(s)
   $('tabs').append(button)

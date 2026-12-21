@@ -5,7 +5,7 @@ try{
 const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true})
 const errors=[]
 page.on('pageerror',e=>{errors.push(e);console.log(e.message)})
-await page.addInitScript(()=>{Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
+await page.addInitScript(()=>{Object.defineProperty(navigator,'platform',{value:'MacIntel'});Object.defineProperty(navigator,'maxTouchPoints',{value:5});Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
 let state={revision:0}
 await page.route('**/workspace',r=>{
  if(r.request().method()==='PUT'){
@@ -167,6 +167,33 @@ const viewportState=await page.evaluate(async()=>{
 })
 assert.deepEqual(viewportState,['0px','50px',true,false,false,false,false])
 
+await page.evaluate(()=>{active.t.focus();terminalInputs.length=0})
+await page.keyboard.press('Space')
+assert.deepEqual(await page.evaluate(()=>terminalInputs),[' '])
+assert.deepEqual(await page.evaluate(async()=>{
+  const terminal=active.t
+  const textarea=terminal.textarea
+  terminal.focus()
+  textarea.value=''
+  terminalInputs.length=0
+  const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
+  async function typeImeSpace(data,cancelable){
+    textarea.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',keyCode:229,bubbles:true,cancelable:true}))
+    await tick()
+    const inputOptions={data,inputType:'insertText',bubbles:true,composed:true}
+    if(textarea.dispatchEvent(new InputEvent('beforeinput',{...inputOptions,cancelable}))){
+      textarea.value+=data
+      textarea.dispatchEvent(new InputEvent('input',inputOptions))
+    }
+    await tick()
+  }
+  await typeImeSpace(' ',true)
+  await typeImeSpace('　',false)
+  textarea.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))
+  textarea.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',keyCode:229,isComposing:true,bubbles:true}))
+  const conversionAllowed=textarea.dispatchEvent(new InputEvent('beforeinput',{data:' ',inputType:'insertText',isComposing:true,cancelable:true,bubbles:true}))
+  return [terminalInputs,textarea.value,conversionAllowed]
+}),[[' ','　'],'',true])
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}
