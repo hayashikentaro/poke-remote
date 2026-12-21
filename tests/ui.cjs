@@ -5,7 +5,7 @@ try{
 const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true})
 const errors=[]
 page.on('pageerror',e=>{errors.push(e);console.log(e.message)})
-await page.addInitScript(()=>{Object.defineProperty(navigator,'platform',{value:'MacIntel'});Object.defineProperty(navigator,'maxTouchPoints',{value:5});Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
+await page.addInitScript(()=>{Object.defineProperty(navigator,'platform',{value:'Unknown'});Object.defineProperty(navigator,'standalone',{value:true});Object.defineProperty(navigator,'maxTouchPoints',{value:5});Math.random=()=>0;window.terminalInputs=[];window.WebSocket=class{readyState=1;send(message){const {data}=JSON.parse(message);if(data)terminalInputs.push(data)}close(){}}})
 let state={revision:0}
 await page.route('**/workspace',r=>{
  if(r.request().method()==='PUT'){
@@ -198,6 +198,25 @@ assert.deepEqual(await page.evaluate(async()=>{
   const conversionAllowed=textarea.dispatchEvent(new InputEvent('beforeinput',{data:' ',inputType:'insertText',isComposing:true,cancelable:true,bubbles:true}))
   return [terminalInputs,textarea.value,conversionAllowed]
 }),[[' ',' ',' ','あ　い'],'',true])
+// A foreground page should pick up an updated asset URL without user reload.
+const nextHtml=require('fs').readFileSync(require('path').join(__dirname,'../web/index.html'),'utf8')
+  .replace('app.js?v=30','app.js?v=31')
+let updateRequests=0
+await page.route('**/?frontend-check=*',route=>{
+  updateRequests++
+  return route.fulfill({body:nextHtml,contentType:'text/html'})
+})
+await page.route('**/?frontend=*',route=>route.fulfill({body:nextHtml,contentType:'text/html'}))
+await page.evaluate(async()=>{
+  active.t.focus()
+  await checkFrontendUpdate()
+})
+assert.equal(updateRequests,0)
+await page.evaluate(()=>{active.t.blur()})
+await page.waitForFunction(()=>!syncing&&!checkingFrontend)
+await page.evaluate(()=>{void checkFrontendUpdate()})
+await page.waitForURL('**/?frontend=*')
+assert.equal(await page.locator('script[src^="/app.js"]').getAttribute('src'),'/app.js?v=31')
 assert.deepEqual(errors,[])
 console.log('PASS')
 }finally{await browser.close()}

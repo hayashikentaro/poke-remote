@@ -524,7 +524,7 @@ function add(name){
     enableTouchScroll(s)
     enableNativePaste(t)
     const navigatorInfo=globalThis.navigator
-    if(/iPhone|iPad|iPod/.test(navigatorInfo.userAgent)||
+    if(navigatorInfo.standalone===true||/iPhone|iPad|iPod/.test(navigatorInfo.userAgent)||
       (navigatorInfo.platform==='MacIntel'&&navigatorInfo.maxTouchPoints>1))enableImeSpace(t)
   }
   buildTab(s)
@@ -588,8 +588,36 @@ function layout(){
     fit()
   })
 }
+// A Home Screen web app can resume the previous document without navigating.
+function frontendVersion(page){
+  const script=page.querySelector?.('script[src^="/app.js"]')?.getAttribute('src')
+  const style=page.querySelector?.('link[href^="/tabs.css"]')?.getAttribute('href')
+  return script&&style ? script+'|'+style : null
+}
+const loadedFrontend=frontendVersion(document)
+let checkingFrontend=false
+async function checkFrontendUpdate(){
+  if(!loadedFrontend||checkingFrontend||document.hidden||dirty||syncing||
+    $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
+  checkingFrontend=true
+  try{
+    // A unique URL also avoids relying on the standalone WebKit cache.
+    const response=await fetch('/?frontend-check='+Date.now(),{
+      cache:'no-store',signal:AbortSignal.timeout(8000)
+    })
+    if(!response.ok)return
+    const latest=frontendVersion(new DOMParser().parseFromString(await response.text(),'text/html'))
+    if(!latest||latest===loadedFrontend||dirty||syncing||document.hidden||
+      $('picker').open||$('login').open||document.activeElement===active?.t.textarea)return
+    location.replace('/?frontend='+encodeURIComponent(latest))
+  }catch{
+    // Offline clients will retry on foreground/back on the next interval.
+  }finally{
+    checkingFrontend=false
+  }
+}
 if(globalThis.visualViewport)visualViewport.onresize=visualViewport.onscroll=layout
-globalThis.addEventListener?.('pageshow',layout)
+globalThis.addEventListener?.('pageshow',()=>{layout();checkFrontendUpdate()})
 globalThis.addEventListener?.('resize',layout)
 document.addEventListener('focusin',layout)
 document.addEventListener('focusout',layout)
@@ -602,5 +630,6 @@ document.addEventListener('click',event=>{
   if(event.target.closest('#screenArea'))return
   active.t.textarea.blur()
 })
-document.onvisibilitychange=()=>{if(!document.hidden){layout();check();reportFocus()}}
-layout();check()
+document.onvisibilitychange=()=>{if(!document.hidden){layout();checkFrontendUpdate();check();reportFocus()}}
+setInterval(checkFrontendUpdate,30000)
+layout();checkFrontendUpdate();check()

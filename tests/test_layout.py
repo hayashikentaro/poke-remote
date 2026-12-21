@@ -33,6 +33,10 @@ async def check():
                     response = await client.get(route)
                     assert response.status == 200
                     assert await response.read() == (root / "web" / file).read_bytes()
+                for route in ["/", "/index.html", "/?frontend-check=123"]:
+                    response = await client.get(route)
+                    assert response.status == 200
+                    assert response.headers["Cache-Control"] == "no-store"
                 for route in ["/private/password.txt", "/server.py", "/server/private/password.txt"]:
                     assert (await client.get(route)).status == 404
                 assert (await client.get("/workspace")).status == 401

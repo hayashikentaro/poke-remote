@@ -162,7 +162,7 @@ async def terminal(req):
     return ws
 
 async def index(req):
-    return web.FileResponse(web_root / 'index.html')
+    return web.FileResponse(web_root / 'index.html', headers={'Cache-Control':'no-store'})
 
 async def session(req):
     return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)
@@ -173,6 +173,7 @@ app.router.add_put('/workspace',workspace)
 app.router.add_post('/login',login)
 app.router.add_get('/term',terminal)
 app.router.add_get('/',index)
+app.router.add_get('/index.html',index)
 app.router.add_static('/',web_root)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('private/server.pem','private/server.key')
