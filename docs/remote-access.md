@@ -14,11 +14,11 @@ iPad・iPhone・別のMac ── Tailscale ── Serve(HTTPS) ── 127.0.0.1:
 1. Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.json` の `login` と一致する。
 2. Pokeのパスワードでログインする。Cookieは30日有効。
 
-別アカウント、タグ付き端末、Funnel（公開）経由は403になる。ホストのMac自身がts.netのURLを開いた場合も、Serveが利用者名を付けないため403になる。このMacではPoke Clientの `localhost` を使う。
+別アカウント、タグ付き端末、Funnel（公開）経由は403になる。ホストのMac自身もts.netのURLで接続できるが、Poke Clientの `localhost` ならTailscaleが止まっていても使える。
 
 ## 初期設定
 
-1. ホストのMacと各端末にTailscaleを入れ、同じアカウントでログインする。Appleで始めたtailnetは後から認証元を移行できないため、Googleを推奨。無料のPersonalプランは非商用限定。
+1. ホストのMacと各端末にTailscaleを入れ、同じアカウントでログインする。AppleやGitHubで始めたtailnetは、後から認証元を移行できない。無料のPersonalプランは非商用限定。
 2. 管理画面でMagicDNSとHTTPS証明書を有効にする。証明書の発行記録は公開され、Mac名とtailnet名が載る。知られて困る名前は先に変更する。
 3. ホストのMacの端末キーは既定で180日で失効する。管理画面の対象端末で「Disable Key Expiry」を選ぶ。
 4. ホストのMacで次を実行する。接続先とアカウントを `private/remote.json` に保存し、Serveを設定する。Funnelは使わない。
@@ -37,6 +37,29 @@ iPad・iPhone・別のMac ── Tailscale ── Serve(HTTPS) ── 127.0.0.1:
 6. iPad・iPhoneのSafariで表示されたURLを開き、ホーム画面に追加してログインする。以前のアイコンは旧LANのURLを開くので削除する。別のMacのPoke Clientでは、⌘, からts.netの名前とポート443を指定する。
 
 外出先ではTailscaleの接続が必要。iOSの「VPN On Demand」を有効にすると自動で接続する。他のVPNに接続するとこの設定は無効になる。
+
+## 稼働中のホストを止めずに並べて動かす
+
+2026-12-24から、このMacでは次の2つのジョブを並行して動かしている。tmux、タブ構成、パスワードは共通。
+
+| ジョブ | 場所 | 待ち受け |
+|---|---|---|
+| `local.poke.pwa` | `~/Projects/poke-remote`（旧版のまま） | LANの8843 |
+| `local.poke.tailnet` | `~/Projects/poke-remote-tailnet`（`tailnet` ブランチの一時worktree） | `127.0.0.1:8845`（Tailscale用） |
+
+並行稼働の間は `remote.json` の `lan` を `false` にしておく。起動と停止は次のとおり。Macを再起動するとジョブは消える。
+
+```sh
+launchctl submit -l local.poke.tailnet -- /bin/bash ~/Projects/poke-remote-tailnet/server/run.sh
+launchctl remove local.poke.tailnet
+```
+
+1つにまとめるときは、利用者の了承を得てから次の順に行う。8845番を使うホストが2つあると、後から起動した方は起動に失敗する。
+
+1. `tailnet` を `main` に合流し、`~/Projects/poke-remote` に反映する。
+2. LANも残すなら `remote.json` の `lan` を `true` に戻す。
+3. `local.poke.tailnet` を停止してから、`local.poke.pwa` を再起動する。
+4. ts.netのURLを確認し、`poke-remote-tailnet` のworktreeを削除する。`server/private` はリンクなので、リンク先を消さない。
 
 ## LANの待ち受けを廃止する
 

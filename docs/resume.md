@@ -32,8 +32,9 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm --pref
 
 `tailnet` ブランチで、[Tailscale経由の接続](remote-access.md)と `127.0.0.1` の待ち受けを追加した。LANの8843番は、実機で切り替えを確認するまで残す。
 
-- 確認済み：隔離したホストでの経路判定、WebSocketの入出力、Mac版の `localhost` 接続、公開CAの検証。
-- 未確認：実際のTailscale Serve経由の接続（WebSocketを含む）、iPad・iPhoneのホーム画面からのログイン、スリープ復帰。
+- 現在は旧ホストを止めず、新版を[別ジョブで並行稼働](remote-access.md#稼働中のホストを止めずに並べて動かす)している。
+- 確認済み：実際のServe経由での証明書、偽装ヘッダーの除去、別アカウントの拒否、隔離ホストでのログインとシェルの入出力。Mac版の `localhost` 接続と公開証明書の検証。
+- 未確認：iPad・iPhoneのホーム画面からのログイン、外出先の回線、スリープ復帰。
 - 反映順：ホストの再起動が先、新しいMac版の導入が後。新しいMac版の `localhost` は8845番を使うため、古いホストにはつながらない。旧Mac版は8843番が有効な間は使える。
 - 後始末：`lan: false` での運用を確認したら、LANの待ち受け、`certificates.sh`、`lan-ip.sh`、Mac版の独自CA対応を削除する。
 - `tests/ui.cjs` は、Tailscale対応前の `f257bfb` でも最初の `#plus` のタップで時間切れになる。原因は未調査。

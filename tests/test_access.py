@@ -71,7 +71,7 @@ async def check_access(tmp):
             assert await status(client, url, SERVE) == 200
             for name, headers in {
                 "another account": SERVE | {"Tailscale-User-Login": "other@example.com"},
-                "tagged device or this Mac via Serve": without(SERVE, "Tailscale-User-Login"),
+                "tagged device": without(SERVE, "Tailscale-User-Login"),
                 "Funnel": without(SERVE, "Tailscale-User-Login") | {"Tailscale-Funnel-Request": "?1"},
                 "Funnel with a login": SERVE | {"Tailscale-Funnel-Request": "?1"},
                 "remote request posing as local": SERVE | {"Host": url[7:], "Origin": url},

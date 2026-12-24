@@ -36,4 +36,4 @@ with tempfile.NamedTemporaryFile(mode='w', dir=config.parent, delete=False) as o
     json.dump({'host': name, 'login': login, 'lan': old.get('lan', True)}, out, indent=2)
 os.replace(out.name, config)
 sp.run([cli, 'serve', '--bg', target], check=True)
-print(f'\nURL: https://{name}/\n許可するアカウント: {login}\nホストを再起動すると有効になります。')
+print(f'\nURL: https://{name}/\n許可するアカウント: {login}\n次にホストを起動したときから有効になります。')
