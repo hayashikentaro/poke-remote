@@ -52,7 +52,7 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm --pref
 2026-12-16 23:33 JST、poke-pwa の main、保存前 HEAD は 5c62974。iPadとiPhoneの両方で、利用者が同じWebクリップのインストールとアイコン表示に成功した。再設定時もこの方法を使う。
 
 1. [接続手順](operations.md#ipadiphoneから接続)に従い端末でPokeのCAを信頼する。Macの `private/Poke-iPad.mobileconfig` は両端末共通。接続先が現在のLANのHTTPS URL（8843）と一致するか確認する。IP変更時はURLと証明書を見直す。
-2. プロファイルには `com.apple.webClip.managed` の Icon に [180px PNG](../web/apple-touch-icon-180-v2.png) を埋め込み、FullScreen と IsRemovable を有効にした。署名なし。パスワードや鍵は含めない。
+2. プロファイルには `com.apple.webClip.managed` の Icon に [180px PNG](../web/apple-touch-icon-180-v2.png) を埋め込み、FullScreen と IsRemovable を有効にした。署名なし。パスワードや鍵は含めない。Tailscale用のURLでは [配布ツール](remote-access.md#アイコンを入れる) を使う。
 3. 同じLAN内で既存のサーバー証明書を使い、このファイルだけを一時的にHTTPS配信する。今回の配信は launchd の `local.poke.webclip.temp` で8844番の `/Poke-iPad.mobileconfig` を1時間限定で公開。Content-Type は `application/x-apple-aspen-config`。配信内容と原本の一致を確認済み。期限後の再配信には一時サーバーの再起動が必要。
 4. 端末のSafariでダウンロードを許可し、8分以内に「設定」→「プロファイルがダウンロード済み」→「インストール」。ホーム画面のPokeを確認する。
 

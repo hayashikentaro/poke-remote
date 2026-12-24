@@ -35,9 +35,19 @@ Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.
    launchctl kickstart -k "gui/$(id -u)/local.poke.pwa"
    ```
 
-6. iPad・iPhoneのSafariで表示されたURLを開き、ホーム画面に追加する。以前のアイコンは旧LANのURLを開くので削除する。別のMacのPoke Clientでは、⌘, からts.netの名前とポート443を指定する。
+6. iPad・iPhoneのSafariで表示されたURLを開き、画面が出ることを確認する。ホーム画面のアイコンは、次の「アイコンを入れる」で追加する。別のMacのPoke Clientでは、⌘, からts.netの名前とポート443を指定する。
 
 外出先ではTailscaleの接続が必要。iOSの「VPN On Demand」を有効にすると自動で接続する。他のVPNに接続するとこの設定は無効になる。
+
+## アイコンを入れる
+
+ホーム画面のアイコンは追加した時点のURLに固定される。旧LANのプロファイルで入れたアイコンは、Tailscaleに切り替えても自動では変わらず、外出先では真っ白になる。
+
+Safariの「ホーム画面に追加」は使わない。iPadで画像が表示されず、[画像を埋め込んだプロファイル](resume.md#ipadiphoneのホーム画面アイコン)でのみ解決したため、新しいURLでも同じ方法を使う。
+
+1. ホストのMacで `server/env/bin/python server/tools/webclip.py` を実行する。tailnet内だけに1時間配布し、自動で終了する。
+2. 端末のSafariで、表示された `:8443/Poke.mobileconfig` を開いてダウンロードを許可する。
+3. 8分以内に「設定」→「プロファイルがダウンロード済み」→「インストール」。旧プロファイルと識別子が同じなので、置き換えになる想定（実機では未確認）。古いアイコンが残ったら「一般」→「VPNとデバイス管理」で旧プロファイルを削除する。
 
 ## 稼働中のホストを止めずに並べて動かす
 
