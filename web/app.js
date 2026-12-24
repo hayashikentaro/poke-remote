@@ -192,7 +192,8 @@ function positionCloseDialog(d){
 }
 function requestClose(s){
   const d=modal('CLOSE TAB',true)
-  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div class="close-confirm-copy"><div class="close-confirm-name">'+s.label.textContent+' · '+s.name+'</div><div class="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
+  d.insertAdjacentHTML('beforeend','<div class="close-confirm-body"><i></i><div class="close-confirm-copy"><div class="close-confirm-name"></div><div class="close-confirm-message">全端末でこのタブを閉じ、シェルと実行中の処理を終了しますか？</div></div></div><div class="close-confirm-actions"><button class="close-confirm-action close-confirm-cancel picker-highlighted">CANCEL</button><button class="close-confirm-action close-confirm-danger">CLOSE</button></div>')
+  d.querySelector('.close-confirm-name').textContent=s.label.textContent
   const iconSlot=d.querySelector('i')
   sprite(iconSlot,labels[s.name],s.waiting)
   iconSlot.replaceWith(iconSlot.firstElementChild)

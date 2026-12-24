@@ -128,6 +128,7 @@ for(const [width,height] of [[390,844],[1024,768],[844,390]]){
   })
 }
 assert.equal(await page.locator('.close-confirm-body > .character-icon').count(),1)
+assert.equal(await page.textContent('.close-confirm-name'),await page.textContent('.active .label'))
 assert.equal(await page.locator('.close-confirm-danger').evaluate(b=>getComputedStyle(b).textAlign),'center')
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.tab').count(),2)
