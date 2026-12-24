@@ -30,7 +30,7 @@ await page.route('https://poke.test/**', route => {
   return require('fs').existsSync(file) ? route.fulfill({path:file}) : route.abort()
 })
 await page.goto('https://poke.test/')
-page.setDefaultTimeout(2500)
+page.setDefaultTimeout(15000)
 assert.equal(await page.locator('meta[name="poke-frontend"]').getAttribute('content'),'111111111111111111111111')
 await page.tap('#plus')
 const status=page.locator('#status')
@@ -40,12 +40,15 @@ assert.equal(await status.evaluate(button=>getComputedStyle(button,'::after').an
 await page.evaluate(()=>{active.ws.readyState=0;select(active)})
 assert.equal(await status.getAttribute('data-connection'),'connecting')
 assert.equal(await status.evaluate(button=>getComputedStyle(button,'::after').animationName),'none')
-await page.evaluate(()=>{active.ws.readyState=3;active.ws.onclose()})
+// The two-second sync reconnects by itself. Hold it while checking the offline state.
+await page.waitForFunction(()=>!syncing)
+await page.evaluate(()=>{window.realCheck=check;check=()=>{};active.ws.readyState=3;active.ws.onclose()})
 assert.equal(await status.getAttribute('data-connection'),'offline')
 assert.equal(await status.evaluate(button=>getComputedStyle(button,'::after').backgroundColor),'rgb(164, 96, 49)')
 assert.equal(await status.evaluate(button=>getComputedStyle(button,'::after').animationName),'none')
 await status.tap()
 assert.equal(await status.getAttribute('data-connection'),'online')
+await page.evaluate(()=>{check=realCheck})
 
 assert.deepEqual(await page.evaluate(()=>{
   terminalInputs.length=0

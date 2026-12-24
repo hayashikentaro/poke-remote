@@ -11,7 +11,7 @@ iPad・iPhone・別のMac ── Tailscale ── Serve(HTTPS) ── 127.0.0.1:
 
 ## 接続の条件
 
-Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.json` の `login` と一致すること。Tailscaleがアカウントを確認済みなので、Pokeのパスワードは求めない。自分のアカウントでTailscaleにログインした端末は、そのままMacのシェルを操作できる。各端末の画面ロックを有効にしておく。
+Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.json` の `login` と一致すること。Tailscaleがアカウントを確認済みなので、Pokeのパスワードは求めない。自分のアカウントでTailscaleにログインした端末は、そのままMacのシェルを操作できる。各端末の画面ロックを有効にしておく。ホストのMacの中で動くプログラムはこの確認を偽装できるため、他人と共有するMacや、信用できないプログラムを隔離して動かすMacでは使わない。
 
 パスワードが必要なのは、ホストのMac自身（Poke Clientが自動で読み取る）と、移行中のLAN接続だけ。
 
