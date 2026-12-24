@@ -55,7 +55,6 @@ Safariの「ホーム画面に追加」は使わない。iPadで画像が表示�
 
 - **ジョブ**　稼働中のホストは `local.poke.pwa`。2026-12-25に、一時worktreeの `local.poke.tailnet` から `~/Projects/poke-remote` の[手動起動](operations.md#手動起動と停止)へ切り替えた。Poke Clientを終了しても止まらない。Clientを開いたまま切り替えるときは、新しいジョブを登録してから古いジョブを外す。逆順ではClientが先にホストを登録し、終了時に止めてしまう。
 - **Macを再起動した後**　このジョブは消える。Poke Clientを開くと、同じ場所のホストが同じジョブ名で起動する。この場合はPoke Clientを終了するとホストも止まる。Clientなしで使うときは[手動起動](operations.md#手動起動と停止)する。
-- **worktreeの削除**　`local.poke.tailnet` が動いていないことを確かめてから `git worktree remove` を実行する。`server/private` と `server/env` はリンクなので先に外し、リンク先を消さない。
 - **同時起動の禁止**　8845番を使うホストは1つだけにする。
 
 各端末に残るPoke Local CAの信頼設定は削除してよい。旧Mac版は `~/Library/Application Support/com.poke.hostclient/backup/` に保存した。旧版の `localhost` は8843番を使うため、戻すときは `lan` を `true` にしてホストを再起動する。
