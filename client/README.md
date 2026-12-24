@@ -1,8 +1,8 @@
 # Poke Client
 
-[開発再開ガイド](docs/resume.md) · [Configuration](docs/configuration.md) · [Original desktop Poke](https://github.com/hayashikentaro/poke/tree/main)
+[Poke Remote](../README.md) · [Configuration](docs/configuration.md) · [Development](../docs/development.md)
 
-Run the commands below in `client/`. The [PWA host](../server/README.md) is part of [Poke Remote](../README.md). On a fresh host, sign in through the PWA first to create the shared workspace before connecting this app.
+Install the [host](../README.md#導入) first. Run the commands below in `client/`.
 
 <img src="src-tauri/icons/icon.png" alt="Poke icon" width="128" height="128" />
 
@@ -34,30 +34,21 @@ At first launch, choose a host and click CONNECT. Use **Poke Client → 接続�
 (Command-comma) to change connections. The last successful profile is remembered
 locally. Enable automatic connection to skip this screen on subsequent launches.
 
-- **localhost** selects the Poke PWA installation at `~/Projects/poke-remote/server`.
-  Install and configure it first. Local mode uses `http://127.0.0.1:8845`, which
-  never leaves this Mac and works without a network. On connection refusal the client starts `run.sh` via the
-  per-user launchd label `local.poke.pwa`. When the main window closes or the app quits, the
-  client removes only its own launchd registration. This disconnects every
-  device using that host. Pre-existing jobs, replacement jobs and remote
-  servers remain running. Force quit can skip the normal shutdown callback.
-  To stop a leftover job manually, disconnect clients and run
-  `launchctl remove local.poke.pwa`.
+- **localhost** uses the host installed on this Mac. `server/setup.sh` records its
+  location, so the repository can live in any folder. Traffic stays on
+  `http://127.0.0.1:8845` and works without a network. If the host is not running,
+  the client starts it through the per-user launchd label `local.poke.pwa`, and
+  stops it again when the app quits. This disconnects every device using that
+  host. A host that was already running is left alone. After a force quit, stop a
+  leftover job with `launchctl remove local.poke.pwa`.
 - **Remote** accepts the host's `ts.net` name and port (443 by default). Sign in
   to Tailscale on this Mac with the host's account first; see
-  [remote access](../docs/remote-access.md). The certificate must be issued by a
-  public CA. Profiles saved with a `Poke.cer` for the old LAN listener keep
-  working while the host still serves the LAN.
-  No password is needed: the host trusts the Tailscale account. Only the old LAN
-  profiles still use a password, stored in macOS Keychain when auto-connect is
-  enabled. Remote connections never launch a local job, preview Mac files, or
-  stage file drops. Never copy server private keys to a client.
+  [remote access](../docs/remote-access.md). No password is needed: the host
+  trusts the Tailscale account. Remote connections never launch a local job,
+  preview Mac files, or stage file drops.
 
 The local password is read by Rust from the host installation. Connection settings
-contain no password. Use `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored`
-to exercise launchd with an isolated, temporary loopback listener and verify
-remote-style authentication against an already running local host. Use
-`cargo test --manifest-path src-tauri/Cargo.toml` for the offline tests.
+contain no password.
 
 Each tab attaches to a named tmux session through a WebSocket. The host owns tab order,
 open tabs and character assignments. Selecting a different character preserves the
@@ -65,8 +56,6 @@ shell. Changes on other devices arrive on the next two-second poll. A conflictin
 save reloads the host version. Confirming a tab close ends its tmux session on all clients. The last tab reconnects to a fresh shell. Closing the window stops a host launched by this client and preserves tmux sessions.
 Input during an outage is discarded. Font size and active tab are local.
 
-Build a standalone Mac app with `npm run tauri build -- --bundles app`.
-The original standalone terminal remains on the main branch.
 
 ## Features
 
@@ -117,11 +106,17 @@ If `xcode-select -p` fails on macOS, install Apple's command line tools:
 xcode-select --install
 ```
 
-## Install
+## ビルド
+
+Build the Mac app for this machine:
 
 ```sh
 npm ci
+npm run tauri build -- --bundles app
 ```
+
+The app is created in `src-tauri/target/release/bundle/macos/`. An app built on
+your own Mac opens without the warning shown for downloaded copies.
 
 ## Run in development
 

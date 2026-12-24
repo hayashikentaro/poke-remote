@@ -117,8 +117,8 @@ fallback for failed definitions, separate from the shared list.
 Use Command-comma to select the server. The last successful endpoint and
 automatic connection choice are kept in the WebView profile. The local
 host reads its password from its private installation. Hosts reached through
-Tailscale need no password. Old LAN profiles use the macOS Keychain service
-`com.poke.hostclient.connection`. Do not put
+Tailscale need no password. `server/setup.sh` records the location of the local
+host in `host-directory`, next to `config.json`. Do not put
 credentials in `config.json` or `character.json`.
 
 ## Notes

@@ -1,8 +1,9 @@
 [package]
 name = "poke"
-version = "0.1.12"
+version = "0.2.0"
 description = "Poke desktop app"
 authors = ["Poke"]
+license = "MIT"
 edition = "2021"
 
 [lib]

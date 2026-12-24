@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "poke"
-version = "0.1.12"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
