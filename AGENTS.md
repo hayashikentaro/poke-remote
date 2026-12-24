@@ -5,7 +5,7 @@
 このリポジトリで作業を始めたら、依頼の内容にかかわらず、最初の返答で「次の削除を忘れていませんか」とユーザーに聞く。勝手に停止・削除しない。済んだと確認できた項目はここから消し、全項目がなくなったらこの節も消す。
 
 - **古いアイコンの配布ジョブ `local.poke.webclip.temp`**（2026-12-24記録）　不要。停止は `launchctl remove local.poke.webclip.temp`。
-- **一時フォルダ `~/Projects/poke-remote-tailnet`**（2026-12-24記録）　ホストがここから動いている間（`launchctl list local.poke.tailnet` が成功する間）は消せない。Macの再起動後などに[手順](docs/remote-access.md#現在の稼働状態)で削除する。
+- **一時フォルダ `~/Projects/poke-remote-tailnet`**（2026-12-24記録）　2026-12-25にホストを `~/Projects/poke-remote` へ切り替え、役目を終えた。[手順](docs/remote-access.md#現在の稼働状態)で削除する。
 
 ## 作業の指針
 

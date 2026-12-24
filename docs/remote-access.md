@@ -53,8 +53,8 @@ Safariの「ホーム画面に追加」は使わない。iPadで画像が表示�
 
 2026-12-24に、LAN用の旧ホストを廃止した。iPhone・iPadはts.netのURL、このMacのPoke Clientは `127.0.0.1:8845` で、同じホストに接続している。`remote.json` の `lan` は `false`。
 
-- **ジョブ**　稼働中のホストは `local.poke.tailnet`。無停止で切り替えたため、まだ一時worktreeの `~/Projects/poke-remote-tailnet` から動いている。Poke Clientを終了しても止まらない。
-- **Macを再起動した後**　このジョブは消える。Poke Clientを開くと `~/Projects/poke-remote` のホストが `local.poke.pwa` として起動する。この場合はPoke Clientを終了するとホストも止まる。Clientなしで使うときは[手動起動](operations.md#手動起動と停止)する。
+- **ジョブ**　稼働中のホストは `local.poke.pwa`。2026-12-25に、一時worktreeの `local.poke.tailnet` から `~/Projects/poke-remote` の[手動起動](operations.md#手動起動と停止)へ切り替えた。Poke Clientを終了しても止まらない。Clientを開いたまま切り替えるときは、新しいジョブを登録してから古いジョブを外す。逆順ではClientが先にホストを登録し、終了時に止めてしまう。
+- **Macを再起動した後**　このジョブは消える。Poke Clientを開くと、同じ場所のホストが同じジョブ名で起動する。この場合はPoke Clientを終了するとホストも止まる。Clientなしで使うときは[手動起動](operations.md#手動起動と停止)する。
 - **worktreeの削除**　`local.poke.tailnet` が動いていないことを確かめてから `git worktree remove` を実行する。`server/private` と `server/env` はリンクなので先に外し、リンク先を消さない。
 - **同時起動の禁止**　8845番を使うホストは1つだけにする。
 
