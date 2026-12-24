@@ -2,7 +2,7 @@
 
 [運用](operations.md) · [検証](resume.md)
 
-`server/server.py` がHTTPSで `web/` を配信する。Mac版はTauri内蔵のReact画面からRust経由で同じAPIに接続する。通信仕様を変更するときは `web/app.js` とMac版の `client/src/workspace.ts`、`client/src-tauri/src/host.rs` を照合する。
+`server/server.py` が `web/` を配信する。待ち受けは `http://127.0.0.1:8845`。ホストのMac自身とTailscale Serveが使う。移行中はLANの `https://<IP>:8843` も併用する。Mac版はTauri内蔵のReact画面からRust経由で同じAPIに接続する。通信仕様を変更するときは `web/app.js` とMac版の `client/src/workspace.ts`、`client/src-tauri/src/host.rs` を照合する。
 
 | 経路 | 契約 |
 |---|---|
@@ -12,7 +12,15 @@
 | PUT /workspace | revision、labels、orderを検証。成功時はrevisionを1増やしてファイルを置換。競合は409と最新状態、不正な構成は400 |
 | WSS /term?tab=識別子 | CookieとOriginを検証。tmuxの名前を指定してPTYに接続。入力とサイズはJSON、出力はバイナリ |
 
-POST、PUT、WSSのOriginはHTTPSの接続先と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
+接続の可否は、ヘッダーではなく受信したソケットで経路を分けて判定する。
+
+| 経路 | Host | 条件 | Origin |
+|---|---|---|---|
+| ホストのMac | `127.0.0.1:8845` | `X-Forwarded-*` と `Tailscale-*` がない | `http://127.0.0.1:8845` |
+| Tailscale Serve | `remote.json` の `host` | `Tailscale-User-Login` が `login` と一致し、Funnelではない | `https://<host>` |
+| LAN（移行中） | IPまたは `.local` 名と8843 | 送信元の先頭3オクテットが一致 | `https://<Host>` |
+
+いずれもパスワードのログインが必要。POST、PUT、WebSocketのOriginは上の表と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
 
 終了確認後の PUT /workspace は `{"revision":3,"close":"mugi"}` の2項目だけを送る。ホストはリビジョンと表示中のタブ名を照合し、該当するtmuxセッションを終了する。最後の1枚は同じ名前で新規接続する。競合時は409を返し、終了要求を自動再送しない。通常の一覧保存や通信切断では終了しない。
 

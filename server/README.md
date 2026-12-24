@@ -1,6 +1,6 @@
 # Poke PWA と共有ホスト
 
-Mac上のtmuxでCodex CLIやシェルを動かし、iPad・iPhoneのSafariとPoke Clientから同じセッションを操作する。HTTPSとWebSocketを使用し、ポートは8843。ホストはmacOSのログインユーザー権限で動く。信頼できるLANでのみ起動し、外部へポートを公開しない。
+Mac上のtmuxでCodex CLIやシェルを動かし、iPad・iPhoneのSafariとPoke Clientから同じセッションを操作する。ホストはmacOSのログインユーザー権限で動く。`127.0.0.1:8845` で待ち受け、他の端末からは [Tailscale](../docs/remote-access.md) 経由のHTTPSで接続する。移行中はLANの8843番も使える。インターネットへは公開しない。
 
 [全体構成](../README.md) · [Mac版](../client/README.md) · [セットアップと運用](../docs/operations.md) · [通信仕様](../docs/protocol.md) · [開発再開・検証](../docs/resume.md)
 

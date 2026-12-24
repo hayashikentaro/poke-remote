@@ -12,8 +12,8 @@ Macで実行中のCodex CLIやシェルを、macOS・iPad・iPhoneから操作�
 ## 使い始める
 
 1. Macの `~/Projects/poke-remote` に配置する。新規環境では [ホスト構築](docs/operations.md) に従い、`server/` でPython環境と証明書を用意する。既存環境の移行は [移行ガイド](docs/migration.md) を先に読む。
-2. 信頼できるLANでホストを起動し、Safariでログインする。初回はPWAで最初のタブを保存する。iPad・iPhoneでは共有メニューから「ホーム画面に追加」を選ぶ。
-3. `client/` で `npm ci`、`npm run tauri dev` を実行する。接続先は同じMacなら `localhost`、別のMacならホストのアドレスを指定する。⌘, で接続設定を開く。
+2. ホストを起動し、[Tailscaleを設定](docs/remote-access.md)してSafariでログインする。初回はPWAで最初のタブを保存する。iPad・iPhoneでは共有メニューから「ホーム画面に追加」を選ぶ。
+3. `client/` で `npm ci`、`npm run tauri dev` を実行する。接続先は同じMacなら `localhost`、別のMacならホストのts.netの名前を指定する。⌘, で接続設定を開く。
 
 ## どの端末がホストを止めるか
 
@@ -25,4 +25,4 @@ Macで実行中のCodex CLIやシェルを、macOS・iPad・iPhoneから操作�
 
 この非公開リポジトリの `main` で3コンポーネントを一緒に管理する。独立してローカルPTYを使う [従来のPoke](https://github.com/hayashikentaro/poke) は別リポジトリ。通信仕様の変更は [ホスト](server/server.py)、[Mac](client/src-tauri/src/host.rs)、[PWA](web/app.js) の互換性と [仕様書](docs/protocol.md) を同じ変更で確認する。
 
-ホストからログインユーザーのシェルを操作できる。インターネットに公開しない。公開CAを除く鍵やパスワード、タブ状態、ログなどを配布物やGitに含めない。
+ホストからログインユーザーのシェルを操作できる。外からの接続は [Tailscale](docs/remote-access.md) に限り、インターネットに公開しない。公開CAを除く鍵やパスワード、タブ状態、ログなどを配布物やGitに含めない。

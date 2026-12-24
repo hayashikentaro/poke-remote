@@ -8,8 +8,37 @@ from aiohttp import web, WSMsgType
 root = Path(__file__).resolve().parent
 web_root = root.parent / 'web'
 os.chdir(root)
-ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).strip()
-host = subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
+# The Mac itself and Tailscale Serve use this plain HTTP loopback listener.
+LOOPBACK_PORT = 8845
+
+def load_remote():
+    # {"host": "mac.example.ts.net", "login": "me@example.com", "lan": false}
+    try:
+        data = json.loads((root / 'private/remote.json').read_text())
+        name, login, lan = data['host'].lower(), data['login'].lower(), data.get('lan', True)
+        if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', name) or not login or type(lan) is not bool:
+            raise ValueError
+        return {'host': name, 'login': login, 'lan': lan}
+    except FileNotFoundError:
+        return {'lan': True}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        # Never widen access because of a typo.
+        print('remote.json is invalid: only this Mac can connect', flush=True)
+        return {'lan': False}
+
+remote = load_remote()
+
+def lan_names():
+    # Transitional LAN listener. A missing network must not stop the loopback one.
+    if not remote['lan']:
+        return None, None
+    try:
+        ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).strip()
+        return ip, subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
+    except subprocess.CalledProcessError:
+        return None, None
+
+ip, host = lan_names()
 password = Path('private/password.txt').read_bytes().strip()
 def token_record(value):
     return {'token': value, 'password_binding': hmac.new(bytes.fromhex(value), password, hashlib.sha256).hexdigest()}
@@ -78,11 +107,28 @@ async def trace_frontend(req, response):
     device = 'iPad' if 'iPad' in ua else 'iPhone' if 'iPhone' in ua else 'other'
     print(time.strftime('%H:%M:%S'), 'frontend', peer, device, route, response.status, flush=True)
 
+def allowed_origin(req):
+    """Return the only Origin this request may use, or None to reject it."""
+    name = req.host.lower()
+    # Trust the socket, not the headers, to tell the listeners apart.
+    if req.transport.get_extra_info('sockname')[1] != LOOPBACK_PORT:
+        if ip and name in {ip+':8843', host+':8843'} and req.remote.startswith(ip.rsplit('.',1)[0]+'.'):
+            return 'https://'+req.host
+        return None
+    if any(key.lower().startswith(('x-forwarded-', 'tailscale-')) for key in req.headers):
+        # Serve replaces these headers. Funnel and tagged devices have no login.
+        logins = [value.lower() for value in req.headers.getall('Tailscale-User-Login', [])]
+        if name == remote.get('host') and logins == [remote['login']] and 'Tailscale-Funnel-Request' not in req.headers:
+            return 'https://'+req.host
+        return None
+    return 'http://'+req.host if name == f'127.0.0.1:{LOOPBACK_PORT}' else None
+
 @web.middleware
 async def guard(req, handler):
-    if req.host.lower() not in {ip+':8843', host+':8843'} or not req.remote.startswith(ip.rsplit('.',1)[0]+'.'):
+    origin = allowed_origin(req)
+    if not origin:
         raise web.HTTPForbidden()
-    if (req.path in ('/login','/term') or req.method=='PUT') and req.headers.get('Origin') != 'https://'+req.host:
+    if (req.path in ('/login','/term') or req.method=='PUT') and req.headers.get('Origin') != origin:
         raise web.HTTPForbidden()
     return await handler(req)
 
@@ -250,6 +296,28 @@ app.router.add_get('/term',terminal)
 app.router.add_get('/',index)
 app.router.add_get('/index.html',index)
 app.router.add_static('/',web_root)
-ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-ctx.load_cert_chain('private/server.pem','private/server.key')
-if __name__ == "__main__": web.run_app(app,host=ip,port=8843,ssl_context=ctx)
+
+async def serve():
+    stop = asyncio.Event()
+    for name in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(name, stop.set)
+    # Open terminals would otherwise delay a restart. Their tmux sessions survive.
+    runner = web.AppRunner(app, shutdown_timeout=2)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, '127.0.0.1', LOOPBACK_PORT).start()
+        print(f'Listening on http://127.0.0.1:{LOOPBACK_PORT} for', remote.get('host', 'this Mac only'), flush=True)
+        if ip:
+            try:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain('private/server.pem','private/server.key')
+                await web.TCPSite(runner, ip, 8843, ssl_context=ctx).start()
+                print(f'Listening on https://{ip}:8843', flush=True)
+            except OSError as error:
+                print('LAN listener disabled:', error, flush=True)
+        await stop.wait()
+    finally:
+        await runner.cleanup()
+
+if __name__ == "__main__":
+    asyncio.run(serve())

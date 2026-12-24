@@ -35,17 +35,19 @@ At first launch, choose a host and click CONNECT. Use **Poke Client → 接続�
 locally. Enable automatic connection to skip this screen on subsequent launches.
 
 - **localhost** selects the Poke PWA installation at `~/Projects/poke-remote/server`.
-  Install and configure it first. The Mac must be on the trusted LAN matching the
-  certificate on the active LAN interface. Local mode uses its LAN IP and port 8843 so iPad can share
-  the same listener. On connection refusal the client starts `run.sh` via the
+  Install and configure it first. Local mode uses `http://127.0.0.1:8845`, which
+  never leaves this Mac and works without a network. On connection refusal the client starts `run.sh` via the
   per-user launchd label `local.poke.pwa`. When the main window closes or the app quits, the
   client removes only its own launchd registration. This disconnects every
   device using that host. Pre-existing jobs, replacement jobs and remote
   servers remain running. Force quit can skip the normal shutdown callback.
   To stop a leftover job manually, disconnect clients and run
   `launchctl remove local.poke.pwa`.
-- **Remote** accepts a DNS name or IPv4 address and port for a compatible Poke
-  server. Choose its public DER CA certificate (`Poke.cer`) from a trusted source.
+- **Remote** accepts the host's `ts.net` name and port (443 by default). Sign in
+  to Tailscale on this Mac with the host's account first; see
+  [remote access](../docs/remote-access.md). The certificate must be issued by a
+  public CA. Profiles saved with a `Poke.cer` for the old LAN listener keep
+  working while the host still serves the LAN.
   Enter the server password. With auto-connect enabled the password is stored in
   macOS Keychain after login, scoped to the endpoint and CA. A blank password
   reuses the saved entry. Disabling auto-connect does not delete existing Keychain
@@ -53,13 +55,12 @@ locally. Enable automatic connection to skip this screen on subsequent launches.
   stage file drops. Never copy server private keys to a client.
 
 The local password is read by Rust from the host installation. Connection settings
-contain no password. If the local IP or CA changes, update the host certificate
-and reconnect. Use `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored`
+contain no password. Use `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored`
 to exercise launchd with an isolated, temporary loopback listener and verify
 remote-style authentication against an already running local host. Use
 `cargo test --manifest-path src-tauri/Cargo.toml` for the offline tests.
 
-Each tab attaches to a named tmux session through WSS. The host owns tab order,
+Each tab attaches to a named tmux session through a WebSocket. The host owns tab order,
 open tabs and character assignments. Selecting a different character preserves the
 shell. Changes on other devices arrive on the next two-second poll. A conflicting
 save reloads the host version. Confirming a tab close ends its tmux session on all clients. The last tab reconnects to a fresh shell. Closing the window stops a host launched by this client and preserves tmux sessions.

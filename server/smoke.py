@@ -1,10 +1,9 @@
-import asyncio,ssl,aiohttp
-from pathlib import Path
+import asyncio,aiohttp
+from yarl import URL
 import server
 async def main():
-    url='https://'+server.ip+':8843'
-    ctx=ssl.create_default_context(cafile='private/ca.pem')
-    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=ctx),cookie_jar=aiohttp.CookieJar(unsafe=True),headers={'Origin':url}) as c:
+    url=f'http://127.0.0.1:{server.LOOPBACK_PORT}'
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True,treat_as_secure_origin=URL(url)),headers={'Origin':url}) as c:
         assert (await c.get(url+'/term?tab=kiku')).status==401
         assert (await c.post(url+'/login',data=server.password)).status==200
         for cmd,expected in [('export POKE_TEST=42; stty size; codex --version',b'codex-cli '),('echo value=$POKE_TEST',b'value=42')]:

@@ -2547,6 +2547,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "tokio-tungstenite",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

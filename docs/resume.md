@@ -15,6 +15,7 @@
 
 ```sh
 server/env/bin/python tests/test_layout.py
+server/env/bin/python tests/test_access.py
 node --check web/app.js
 node test-tabs.cjs
 npm ci --prefix tests
@@ -22,9 +23,20 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm --pref
 ```
 
 - `tests/test_layout.py` は一時ディレクトリのホストで配信範囲・認証・保存・競合を調べる。TLS読み込みとネットワーク設定はテスト用に置き換え、実際のtmuxと秘密情報は使わない。
+- `tests/test_access.py` は一時ディレクトリ、空きポート、使い捨てのtmuxソケットでホストを起動し、手元・Tailscale Serve・LANの各経路の許可と拒否、シェルの入出力、停止後のセッション維持を調べる。Serveの通信は同じヘッダーを付けて模擬する。
 - `test-tabs.cjs` は端末初期化失敗後の再試行で同じタブが増殖しないこと、未使用キャラクターからの抽選と上限を確認する。
 - `tests/ui.cjs` は実サーバーを使わず、ローカルの配信ファイルと模擬通信で切り替え、待機表示、ピッカー、並べ替え、フォント、再読み込み、接続状態、補助キー、タッチ入力とスクロール、終了確認の配置と確定を検証する。
 - `server/smoke.py` は稼働中のホストにログインし、実際のkikuセッションにコマンドを送る。通常の回帰テストには含めない。隔離した検証用ホストでのみ使う。
+
+## Tailscale対応（2026-12-24）
+
+`tailnet` ブランチで、[Tailscale経由の接続](remote-access.md)と `127.0.0.1` の待ち受けを追加した。LANの8843番は、実機で切り替えを確認するまで残す。
+
+- 確認済み：隔離したホストでの経路判定、WebSocketの入出力、Mac版の `localhost` 接続、公開CAの検証。
+- 未確認：実際のTailscale Serve経由の接続（WebSocketを含む）、iPad・iPhoneのホーム画面からのログイン、スリープ復帰。
+- 反映順：ホストの再起動が先、新しいMac版の導入が後。新しいMac版の `localhost` は8845番を使うため、古いホストにはつながらない。旧Mac版は8843番が有効な間は使える。
+- 後始末：`lan: false` での運用を確認したら、LANの待ち受け、`certificates.sh`、`lan-ip.sh`、Mac版の独自CA対応を削除する。
+- `tests/ui.cjs` は、Tailscale対応前の `f257bfb` でも最初の `#plus` のタップで時間切れになる。原因は未調査。
 
 ## 到達点と残件
 

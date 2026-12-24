@@ -1,19 +1,19 @@
-// The LAN listener is shared with iPad. Only an explicit localhost profile
-// can reach this launcher. Pre-existing services stay independent.
+// The loopback listener also serves other devices through Tailscale Serve.
+// Only an explicit localhost profile can reach this launcher. Pre-existing services stay independent.
 use std::{io::ErrorKind, net::SocketAddr, path::Path, process::Command, time::Duration};
 use tokio::{
     net::TcpStream,
     time::{sleep, timeout},
 };
 
-pub const PORT: u16 = 8843;
+pub const PORT: u16 = 8845;
 const LABEL: &str = "local.poke.pwa";
 
 async fn listening(address: SocketAddr) -> Result<bool, String> {
     match timeout(Duration::from_secs(1), TcpStream::connect(address)).await {
         Ok(Ok(_)) => Ok(true),
         Ok(Err(e)) if e.kind() == ErrorKind::ConnectionRefused => Ok(false),
-        _ => Err("このMacのLAN接続を確認してください".into()),
+        _ => Err("このMacのホストを確認できません。起動待ちです".into()),
     }
 }
 

@@ -114,8 +114,8 @@ fallback for failed definitions, separate from the shared list.
 
 ## Connection settings
 
-Use Command-comma to select the server. The last successful endpoint, public
-CA and automatic connection choice are kept in the WebView profile. The local
+Use Command-comma to select the server. The last successful endpoint and
+automatic connection choice are kept in the WebView profile. The local
 host reads its password from its private installation. Remote auto-connect
 uses the macOS Keychain service `com.poke.hostclient.connection`. Do not put
 credentials in `config.json` or `character.json`.

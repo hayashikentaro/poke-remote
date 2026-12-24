@@ -4,7 +4,6 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fs,
-    net::Ipv4Addr,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
@@ -72,7 +71,11 @@ fn remote_origin(host: &str, port: u16) -> Result<String> {
     {
         return Err("ホスト名またはIPv4アドレスとポートを確認してください".into());
     }
-    Ok(format!("https://{host}:{port}"))
+    // Browsers and HTTP clients omit the default port from Host and Origin.
+    Ok(match port {
+        443 => format!("https://{host}"),
+        _ => format!("https://{host}:{port}"),
+    })
 }
 
 #[tauri::command]
@@ -86,14 +89,11 @@ pub async fn connect_host(
     let name = profile.host.trim().to_ascii_lowercase();
     let mut remember = None;
     let host = if name == "localhost" {
-        if profile.port != crate::local::PORT {
-            return Err("localhost はポート8843を使用します".into());
-        }
         Host::new()?
     } else {
         let origin = remote_origin(&name, profile.port)?;
-        if profile.certificate.is_empty() || profile.certificate.len() > 65536 {
-            return Err("接続先の Poke.cer を選択してください".into());
+        if profile.certificate.len() > 65536 {
+            return Err("保存済みの証明書を読み込めません".into());
         }
         let account = format!("{}#{:x}", origin, Sha256::digest(&profile.certificate));
         let secret = if password.is_empty() {
@@ -133,34 +133,23 @@ impl Host {
     fn new() -> Result<Self> {
         let directory = PathBuf::from(std::env::var_os("HOME").ok_or("HOME unavailable")?)
             .join("Projects/poke-remote/server/private");
-        let cert = fs::read(directory.join("Poke.cer")).map_err(|_| "Poke.cer が見つかりません")?;
-        let ip = std::process::Command::new("/bin/bash")
-            .arg(directory.join("../lan-ip.sh"))
-            .output()
-            .map_err(err)?;
-        let ip = String::from_utf8_lossy(&ip.stdout)
-            .trim()
-            .parse::<Ipv4Addr>()
-            .map_err(err)?;
-        let address = std::net::SocketAddr::from((ip, crate::local::PORT));
+        // Loopback traffic stays on this Mac, so the host serves it without TLS.
+        let address = std::net::SocketAddr::from(([127, 0, 0, 1], crate::local::PORT));
         Self::with_address(
             Credentials::Local { directory, address },
-            cert,
-            format!("https://{address}"),
+            Vec::new(),
+            format!("http://{address}"),
         )
     }
+    /// An empty certificate trusts public CAs. Profiles saved for the LAN
+    /// listener still pin the private CA they were created with.
     fn with_address(credentials: Credentials, cert: Vec<u8>, origin: String) -> Result<Self> {
-        let http = Client::builder()
-            .no_proxy()
-            .https_only(true)
-            .tls_built_in_root_certs(false)
-            .add_root_certificate(reqwest::Certificate::from_der(&cert).map_err(err)?)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(LIMIT)
-            .build()
-            .map_err(err)?;
         let mut roots = rustls::RootCertStore::empty();
-        roots.add(cert.into()).map_err(err)?;
+        if cert.is_empty() {
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        } else {
+            roots.add(cert.into()).map_err(err)?;
+        }
         // Use the same ring provider as reqwest's rustls backend.
         #[allow(deprecated)]
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
@@ -170,6 +159,14 @@ impl Host {
         .map_err(err)?
         .with_root_certificates(roots)
         .with_no_client_auth();
+        let http = Client::builder()
+            .no_proxy()
+            .https_only(origin.starts_with("https://"))
+            .use_preconfigured_tls(tls.clone())
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(LIMIT)
+            .build()
+            .map_err(err)?;
         Ok(Self {
             credentials,
             origin,
@@ -202,16 +199,6 @@ impl Host {
         let response = match request().await {
             Err(e) if e.is_connect() => {
                 if let Credentials::Local { directory, address } = &self.credentials {
-                    // Refuse to launch on a changed network where the host cert no longer applies.
-                    let ext = fs::read_to_string(directory.join("extensions")).map_err(err)?;
-                    let ip = format!("IP:{}", address.ip());
-                    if !ext
-                        .lines()
-                        .flat_map(|l| l.split([',', '=']))
-                        .any(|v| v == ip)
-                    {
-                        return Err("LANアドレスとホスト証明書の設定が一致しません".into());
-                    }
                     crate::local::start(*address, directory.parent().unwrap()).await?;
                     request().await.map_err(err)?
                 } else {
@@ -222,6 +209,11 @@ impl Host {
         };
         if response.status() == StatusCode::UNAUTHORIZED {
             return Err("パスワードが一致しません".into());
+        }
+        if response.status() == StatusCode::FORBIDDEN {
+            return Err(
+                "ホストに許可されていない接続です。Tailscaleのアカウントを確認してください".into(),
+            );
         }
         let response = response.error_for_status().map_err(err)?;
         let value = response
@@ -282,7 +274,8 @@ impl Host {
         reconnecting: bool,
     ) -> Result<()> {
         let cookie = self.login().await?;
-        let mut request = format!("wss://{}/term?tab={id}", &self.origin[8..])
+        // http -> ws, https -> wss
+        let mut request = format!("{}/term?tab={id}", self.origin.replacen("http", "ws", 1))
             .into_client_request()
             .map_err(err)?;
         request
@@ -458,13 +451,28 @@ mod tests {
             remote_origin("192.168.1.2", 9443).unwrap(),
             "https://192.168.1.2:9443"
         );
+        assert_eq!(
+            remote_origin("mac.example.ts.net", 443).unwrap(),
+            "https://mac.example.ts.net"
+        );
         for invalid in ["", "https://poke.local", "host:8843", "a/b", "a@b", ".."] {
             assert!(remote_origin(invalid, 8843).is_err());
         }
         assert!(remote_origin("host", 0).is_err());
     }
     #[tokio::test]
-    #[ignore = "read-only HTTPS test against the already running Poke host"]
+    #[ignore = "needs internet access"]
+    async fn public_certificates_need_no_ca_file() {
+        let credentials = Credentials::Remote {
+            password: String::new(),
+        };
+        let host =
+            Host::with_address(credentials, Vec::new(), "https://example.com".into()).unwrap();
+        assert!(host.http.get(&host.origin).send().await.is_ok());
+        assert!(host.http.get("http://example.com").send().await.is_err());
+    }
+    #[tokio::test]
+    #[ignore = "read-only test against the already running Poke host"]
     async fn remote_does_not_require_local_launch() {
         let local = Host::new().unwrap();
         let Credentials::Local { directory, .. } = local.credentials else {
@@ -474,12 +482,8 @@ mod tests {
             .unwrap()
             .trim()
             .to_owned();
-        let client = Host::with_address(
-            Credentials::Remote { password },
-            fs::read(directory.join("Poke.cer")).unwrap(),
-            local.origin,
-        )
-        .unwrap();
+        let client =
+            Host::with_address(Credentials::Remote { password }, Vec::new(), local.origin).unwrap();
         let snapshot = client.workspace(None).await.unwrap();
         assert!(snapshot["state"]["order"].is_array());
     }

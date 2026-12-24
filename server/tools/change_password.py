@@ -1,4 +1,4 @@
-import subprocess as sp, tempfile, os, time, pathlib, ssl, urllib.request, secrets
+import subprocess as sp, tempfile, os, time, pathlib, re, urllib.request, secrets
 os.chdir(pathlib.Path(__file__).resolve().parent.parent)
 def dialog(message,hidden=False):
     script='display dialog "'+message+'" with title "Poke · 接続パスワード変更" '
@@ -10,10 +10,9 @@ def dialog(message,hidden=False):
     if r.returncode: raise SystemExit(1)
     return r.stdout.removesuffix(b'\n')
 def verify(value):
-    ip=sp.check_output(['/bin/bash','lan-ip.sh'],text=True).strip()
-    origin='https://'+ip+':8843'
+    origin='http://127.0.0.1:'+re.search(r'^LOOPBACK_PORT = (\d+)$',pathlib.Path('server.py').read_text(),re.M)[1]
     req=urllib.request.Request(origin+'/login',value,headers={'Origin':origin})
-    with urllib.request.urlopen(req,context=ssl.create_default_context(cafile='private/ca.pem'),timeout=3) as r:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=3) as r:
         assert r.status==200
 def write(value):
     with tempfile.NamedTemporaryFile(dir='private',delete=False) as f:
