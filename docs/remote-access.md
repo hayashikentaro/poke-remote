@@ -49,34 +49,16 @@ Safariの「ホーム画面に追加」は使わない。iPadで画像が表示�
 2. 端末のSafariで、表示された `:8443/Poke.mobileconfig` を開いてダウンロードを許可する。
 3. 8分以内に「設定」→「プロファイルがダウンロード済み」→「インストール」。旧プロファイルと識別子が同じなので、置き換えになる想定（実機では未確認）。古いアイコンが残ったら「一般」→「VPNとデバイス管理」で旧プロファイルを削除する。
 
-## 稼働中のホストを止めずに並べて動かす
+## 現在の稼働状態
 
-2026-12-24から、このMacでは次の2つのジョブを並行して動かしている。tmux、タブ構成、パスワードは共通。
+2026-12-24に、LAN用の旧ホストを廃止した。iPhone・iPadはts.netのURL、このMacのPoke Clientは `127.0.0.1:8845` で、同じホストに接続している。`remote.json` の `lan` は `false`。
 
-| ジョブ | 場所 | 待ち受け |
-|---|---|---|
-| `local.poke.pwa` | `~/Projects/poke-remote`（旧版のまま） | LANの8843 |
-| `local.poke.tailnet` | `~/Projects/poke-remote-tailnet`（`tailnet` ブランチの一時worktree） | `127.0.0.1:8845`（Tailscale用） |
+- **ジョブ**　稼働中のホストは `local.poke.tailnet`。無停止で切り替えたため、まだ一時worktreeの `~/Projects/poke-remote-tailnet` から動いている。Poke Clientを終了しても止まらない。
+- **Macを再起動した後**　このジョブは消える。Poke Clientを開くと `~/Projects/poke-remote` のホストが `local.poke.pwa` として起動する。この場合はPoke Clientを終了するとホストも止まる。Clientなしで使うときは[手動起動](operations.md#手動起動と停止)する。
+- **worktreeの削除**　`local.poke.tailnet` が動いていないことを確かめてから `git worktree remove` を実行する。`server/private` と `server/env` はリンクなので先に外し、リンク先を消さない。
+- **同時起動の禁止**　8845番を使うホストは1つだけにする。
 
-並行稼働の間は `remote.json` の `lan` を `false` にしておく。起動と停止は次のとおり。Macを再起動するとジョブは消える。
-
-```sh
-launchctl submit -l local.poke.tailnet -- /bin/bash ~/Projects/poke-remote-tailnet/server/run.sh
-launchctl remove local.poke.tailnet
-```
-
-1つにまとめるときは、利用者の了承を得てから次の順に行う。8845番を使うホストが2つあると、後から起動した方は起動に失敗する。
-
-1. `tailnet` を `main` に合流し、`~/Projects/poke-remote` に反映する。
-2. LANも残すなら `remote.json` の `lan` を `true` に戻す。
-3. `local.poke.tailnet` を停止してから、`local.poke.pwa` を再起動する。
-4. ts.netのURLを確認し、`poke-remote-tailnet` のworktreeを削除する。`server/private` はリンクなので、リンク先を消さない。
-
-## LANの待ち受けを廃止する
-
-移行中は、従来の `https://<LANのIP>:8843` も並行して動く。全端末がts.netのURLでつながることを確認したら、`private/remote.json` の `lan` を `false` にしてホストを再起動する。その後は各端末のPoke Local CAの信頼設定とプロファイルを削除してよい。
-
-`remote.json` の書式に誤りがあると、ホストのMac以外からの接続をすべて拒否し、`server.log` に記録する。
+各端末に残るPoke Local CAの信頼設定は削除してよい。旧Mac版は `~/Library/Application Support/com.poke.hostclient/backup/` に保存した。旧版の `localhost` は8843番を使うため、戻すときは `lan` を `true` にしてホストを再起動する。
 
 ## つながらないとき
 
