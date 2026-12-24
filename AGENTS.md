@@ -1,11 +1,11 @@
 # Poke Remote
 
-## 作業開始時に必ずユーザーへ知らせる未処理
+## 作業開始時に、削除忘れがないかユーザーに聞く
 
-このリポジトリで作業を始めたら、依頼の内容にかかわらず、最初の返答で次の残件を知らせる。先に確認コマンドで現状を見て、解消済みなら知らせずに該当項目を削除する。全項目がなくなったら、この節も削除する。停止と削除は、ユーザーの了承を得てから行う。
+このリポジトリで作業を始めたら、依頼の内容にかかわらず、最初の返答で「次の削除を忘れていませんか」とユーザーに聞く。勝手に停止・削除しない。済んだと確認できた項目はここから消し、全項目がなくなったらこの節も消す。
 
-- **不要になった配布ジョブ `local.poke.webclip.temp` の停止**（2026-12-24記録）　旧LANのURLのアイコンを8844番で配り続けている。1時間で終了しても自動で起動し直す。確認は `launchctl list local.poke.webclip.temp`、停止は `launchctl remove local.poke.webclip.temp`。
-- **一時worktree `~/Projects/poke-remote-tailnet` の削除**（2026-12-24記録）　稼働中のホストがこのフォルダから動いている間は消さない。`launchctl list local.poke.tailnet` が未登録になってから（次のMac再起動後など）、[手順](docs/remote-access.md#現在の稼働状態)に従って削除する。
+- **古いアイコンの配布ジョブ `local.poke.webclip.temp`**（2026-12-24記録）　不要。停止は `launchctl remove local.poke.webclip.temp`。
+- **一時フォルダ `~/Projects/poke-remote-tailnet`**（2026-12-24記録）　ホストがここから動いている間（`launchctl list local.poke.tailnet` が成功する間）は消せない。Macの再起動後などに[手順](docs/remote-access.md#現在の稼働状態)で削除する。
 
 ## 作業の指針
 
