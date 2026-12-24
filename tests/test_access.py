@@ -79,21 +79,27 @@ async def check_access(tmp):
                 "DNS rebinding": {"Host": "evil.example", "Origin": "http://evil.example"},
             }.items():
                 assert await status(client, url, headers) == 403, name
-            for headers in (local, SERVE):
-                assert await status(client, url, headers, "POST", "/login", data="wrong") == 401
-                assert await status(client, url, headers | {"Origin": "https://evil.example"},
-                                    "POST", "/login", data="fixture") == 403
-                assert await status(client, url, headers, path="/term?tab=mugi") == 401
-                async with client.post(url + "/login", headers=headers, data="fixture") as response:
-                    assert response.status == 200
-                    cookie = {"Cookie": "__Host-poke=" + response.cookies["__Host-poke"].value}
-                assert await status(client, url, headers | cookie, path="/workspace") == 200
+            # This Mac signs in with the password. Tailscale has already checked the account.
+            assert await status(client, url, local, "POST", "/login", data="wrong") == 401
+            for path in ("/session", "/workspace", "/term?tab=mugi"):
+                assert await status(client, url, local, path=path) == 401
+            async with client.post(url + "/login", headers=local, data="fixture") as response:
+                assert response.status == 200
+                local["Cookie"] = "__Host-poke=" + response.cookies["__Host-poke"].value
             state = dict(revision=0, order=["mugi"], labels={n: n for n in host.slots})
-            assert await status(client, url, SERVE | cookie, "PUT", "/workspace", json=state) == 200
+            for headers in (local, SERVE):
+                assert await status(client, url, headers, path="/session") == 204
+                assert await status(client, url, headers, path="/workspace") == 200
+                # Another site must not act through a browser that is already allowed in.
+                for foreign in (headers | {"Origin": "https://evil.example"}, without(headers, "Origin")):
+                    assert await status(client, url, foreign, "POST", "/login", data="fixture") == 403
+                    assert await status(client, url, foreign, "PUT", "/workspace", json=state) == 403
+                    assert await status(client, url, foreign, path="/term?tab=mugi") == 403
+            assert await status(client, url, SERVE, "PUT", "/workspace", json=state) == 200
             # Both routes reach the same shell, on the throwaway tmux socket only.
             for headers, command, expected in ((SERVE, "POKE_TEST=42", b"POKE_TEST"),
                                                (local, "echo value=$POKE_TEST", b"value=42")):
-                async with client.ws_connect(url + "/term?tab=mugi", headers=headers | cookie) as ws:
+                async with client.ws_connect(url + "/term?tab=mugi", headers=headers) as ws:
                     await ws.send_json({"cols": 90, "rows": 32})
                     await asyncio.sleep(.5)
                     await ws.send_json({"data": command + "\r"})
@@ -101,7 +107,7 @@ async def check_access(tmp):
                     while expected not in output:
                         output += await asyncio.wait_for(ws.receive_bytes(), 5)
             # Stopping the host must be quick and must not end the shell.
-            async with client.ws_connect(url + "/term?tab=mugi", headers=local | cookie):
+            async with client.ws_connect(url + "/term?tab=mugi", headers=local):
                 os.kill(os.getpid(), 15)
                 await asyncio.wait_for(task, 5)
         sessions = subprocess.run(["tmux", "-L", host.tmux_socket, "list-sessions"], capture_output=True, text=True)
@@ -125,6 +131,7 @@ async def check_lan_listener(tmp):
     try:
         async with aiohttp.ClientSession() as client:
             assert await status(client, url, {"Host": "127.0.0.1:8843"}) == 200
+            assert await status(client, url, {"Host": "127.0.0.1:8843"}, path="/workspace") == 401
             assert await status(client, url, SERVE) == 403
             assert await status(client, url, {"Host": f"127.0.0.1:{host.LOOPBACK_PORT}"}) == 403
     finally:

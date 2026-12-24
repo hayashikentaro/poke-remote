@@ -11,8 +11,9 @@ iPad・iPhone・別のMac ── Tailscale ── Serve(HTTPS) ── 127.0.0.1:
 
 ## 接続の条件
 
-1. Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.json` の `login` と一致する。
-2. Pokeのパスワードでログインする。Cookieは30日有効。
+Tailscale Serveが付ける `Tailscale-User-Login` が、`server/private/remote.json` の `login` と一致すること。Tailscaleがアカウントを確認済みなので、Pokeのパスワードは求めない。自分のアカウントでTailscaleにログインした端末は、そのままMacのシェルを操作できる。各端末の画面ロックを有効にしておく。
+
+パスワードが必要なのは、ホストのMac自身（Poke Clientが自動で読み取る）と、移行中のLAN接続だけ。
 
 別アカウント、タグ付き端末、Funnel（公開）経由は403になる。ホストのMac自身もts.netのURLで接続できるが、Poke Clientの `localhost` ならTailscaleが止まっていても使える。
 
@@ -34,7 +35,7 @@ iPad・iPhone・別のMac ── Tailscale ── Serve(HTTPS) ── 127.0.0.1:
    launchctl kickstart -k "gui/$(id -u)/local.poke.pwa"
    ```
 
-6. iPad・iPhoneのSafariで表示されたURLを開き、ホーム画面に追加してログインする。以前のアイコンは旧LANのURLを開くので削除する。別のMacのPoke Clientでは、⌘, からts.netの名前とポート443を指定する。
+6. iPad・iPhoneのSafariで表示されたURLを開き、ホーム画面に追加する。以前のアイコンは旧LANのURLを開くので削除する。別のMacのPoke Clientでは、⌘, からts.netの名前とポート443を指定する。
 
 外出先ではTailscaleの接続が必要。iOSの「VPN On Demand」を有効にすると自動で接続する。他のVPNに接続するとこの設定は無効になる。
 
@@ -72,4 +73,4 @@ launchctl remove local.poke.tailnet
 - **ページが開かない**　端末とホストの両方でTailscaleが接続中か確認する。Macがスリープ中だと届かない。バッテリー駆動時は短時間でスリープする。
 - **403**　`tailscale status` のアカウントと `private/remote.json` を照合する。変更後はホストを再起動する。
 - **Macを再起動した**　FileVaultが有効なMacは、本体でログインするまで接続できない。ログイン後にTailscaleとホストを起動する。
-- **外部接続を止める**　`tailscale serve reset` を実行する。端末をなくした場合は、Tailscaleの管理画面でその端末を削除し、Pokeのパスワードも変更する。
+- **外部接続を止める**　`tailscale serve reset` を実行する。端末をなくした場合は、Tailscaleの管理画面でその端末を削除する。LANの待ち受けが残っている間は、Pokeのパスワードも変更する。

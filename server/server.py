@@ -108,24 +108,29 @@ async def trace_frontend(req, response):
     print(time.strftime('%H:%M:%S'), 'frontend', peer, device, route, response.status, flush=True)
 
 def allowed_origin(req):
-    """Return the only Origin this request may use, or None to reject it."""
+    """Return the only Origin this request may use (None rejects it) and
+    whether Tailscale has already verified the owner's account."""
     name = req.host.lower()
     # Trust the socket, not the headers, to tell the listeners apart.
     if req.transport.get_extra_info('sockname')[1] != LOOPBACK_PORT:
         if ip and name in {ip+':8843', host+':8843'} and req.remote.startswith(ip.rsplit('.',1)[0]+'.'):
-            return 'https://'+req.host
-        return None
+            return 'https://'+req.host, False
+        return None, False
     if any(key.lower().startswith(('x-forwarded-', 'tailscale-')) for key in req.headers):
         # Serve replaces these headers. Funnel and tagged devices have no login.
         logins = [value.lower() for value in req.headers.getall('Tailscale-User-Login', [])]
         if name == remote.get('host') and logins == [remote['login']] and 'Tailscale-Funnel-Request' not in req.headers:
-            return 'https://'+req.host
-        return None
-    return 'http://'+req.host if name == f'127.0.0.1:{LOOPBACK_PORT}' else None
+            return 'https://'+req.host, True
+        return None, False
+    return ('http://'+req.host if name == f'127.0.0.1:{LOOPBACK_PORT}' else None), False
+
+def authenticated(req):
+    # Without a cookie, the Origin check in guard() is what stops other sites.
+    return req['tailnet'] or secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode())
 
 @web.middleware
 async def guard(req, handler):
-    origin = allowed_origin(req)
+    origin, req['tailnet'] = allowed_origin(req)
     if not origin:
         raise web.HTTPForbidden()
     if (req.path in ('/login','/term') or req.method=='PUT') and req.headers.get('Origin') != origin:
@@ -133,7 +138,7 @@ async def guard(req, handler):
     return await handler(req)
 
 async def login(req):
-    if not secrets.compare_digest(await req.read(), password):
+    if not req['tailnet'] and not secrets.compare_digest(await req.read(), password):
         raise web.HTTPUnauthorized()
     res = web.Response(text='OK')
     res.set_cookie('__Host-poke',token,secure=True,httponly=True,samesite='Strict',max_age=2592000)
@@ -177,7 +182,7 @@ def store_state(data, closing=None):
     tmp.replace(state_file)
 
 async def workspace(req):
-    if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
+    if not authenticated(req):
         raise web.HTTPUnauthorized()
     incoming = None
     closing = None
@@ -211,7 +216,7 @@ async def workspace(req):
     return web.json_response(current, status=status, headers=frontend_headers())
 
 async def terminal(req):
-    if not secrets.compare_digest(req.cookies.get('__Host-poke','').encode(),token.encode()):
+    if not authenticated(req):
         raise web.HTTPUnauthorized()
     name = req.query.get('tab')
     if name not in slots:
@@ -285,7 +290,7 @@ async def index(req):
     return web.Response(text=html, content_type='text/html', headers=frontend_headers())
 
 async def session(req):
-    return web.Response(status=204 if secrets.compare_digest(req.cookies.get("__Host-poke","").encode(),token.encode()) else 401)
+    return web.Response(status=204 if authenticated(req) else 401)
 app = web.Application(middlewares=[guard],client_max_size=1024)
 app.on_response_prepare.append(trace_frontend)
 app.router.add_get("/session",session)

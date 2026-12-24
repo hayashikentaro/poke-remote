@@ -116,8 +116,9 @@ fallback for failed definitions, separate from the shared list.
 
 Use Command-comma to select the server. The last successful endpoint and
 automatic connection choice are kept in the WebView profile. The local
-host reads its password from its private installation. Remote auto-connect
-uses the macOS Keychain service `com.poke.hostclient.connection`. Do not put
+host reads its password from its private installation. Hosts reached through
+Tailscale need no password. Old LAN profiles use the macOS Keychain service
+`com.poke.hostclient.connection`. Do not put
 credentials in `config.json` or `character.json`.
 
 ## Notes

@@ -6,11 +6,11 @@
 
 | 経路 | 契約 |
 |---|---|
-| POST /login | 本文はパスワード。成功でSecure・HttpOnly・SameSite=StrictのCookieを発行。誤りは401 |
-| GET /session | Cookieが有効なら204、それ以外は401 |
+| POST /login | 本文はパスワード（Tailscale経由では照合しない）。成功でSecure・HttpOnly・SameSite=StrictのCookieを発行。誤りは401 |
+| GET /session | 認証済みなら204、それ以外は401 |
 | GET /workspace | 認証済みのタブ構成。初回はrevisionだけが0 |
 | PUT /workspace | revision、labels、orderを検証。成功時はrevisionを1増やしてファイルを置換。競合は409と最新状態、不正な構成は400 |
-| WSS /term?tab=識別子 | CookieとOriginを検証。tmuxの名前を指定してPTYに接続。入力とサイズはJSON、出力はバイナリ |
+| WSS /term?tab=識別子 | 認証とOriginを検証。tmuxの名前を指定してPTYに接続。入力とサイズはJSON、出力はバイナリ |
 
 接続の可否は、ヘッダーではなく受信したソケットで経路を分けて判定する。
 
@@ -20,7 +20,7 @@
 | Tailscale Serve | `remote.json` の `host` | `Tailscale-User-Login` が `login` と一致し、Funnelではない | `https://<host>` |
 | LAN（移行中） | IPまたは `.local` 名と8843 | 送信元の先頭3オクテットが一致 | `https://<Host>` |
 
-いずれもパスワードのログインが必要。POST、PUT、WebSocketのOriginは上の表と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
+Tailscale Serveの経路は認証済みとして扱い、Cookieを求めない。ほかの2つはパスワードのログインが必要。POST、PUT、WebSocketのOriginは上の表と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
 
 終了確認後の PUT /workspace は `{"revision":3,"close":"mugi"}` の2項目だけを送る。ホストはリビジョンと表示中のタブ名を照合し、該当するtmuxセッションを終了する。最後の1枚は同じ名前で新規接続する。競合時は409を返し、終了要求を自動再送しない。通常の一覧保存や通信切断では終了しない。
 

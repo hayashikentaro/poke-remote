@@ -96,7 +96,10 @@ pub async fn connect_host(
             return Err("保存済みの証明書を読み込めません".into());
         }
         let account = format!("{}#{:x}", origin, Sha256::digest(&profile.certificate));
-        let secret = if password.is_empty() {
+        let secret = if profile.certificate.is_empty() {
+            // The host trusts the Tailscale account and asks for no password.
+            String::new()
+        } else if password.is_empty() {
             let bytes = get_generic_password(SERVICE, &account)
                 .map_err(|_| "パスワードを入力してください")?;
             String::from_utf8(bytes).map_err(err)?
@@ -208,7 +211,7 @@ impl Host {
             r => r.map_err(err)?,
         };
         if response.status() == StatusCode::UNAUTHORIZED {
-            return Err("パスワードが一致しません".into());
+            return Err("ホストがログインを受け付けません。パスワードまたはTailscaleのアカウントを確認してください".into());
         }
         if response.status() == StatusCode::FORBIDDEN {
             return Err(

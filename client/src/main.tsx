@@ -87,10 +87,11 @@ function Connection({ connected, cancel, start, ready }: {
           <label>Port<input type="number" required min="1" max="65535" value={profile.port||""}
             onChange={e => edit({port:Number(e.target.value)})}/></label>
           <p>ホストと同じアカウントでTailscaleに接続し、ホストの ts.net の名前を入力してください。</p>
-          <label>Password<input type="password" ref={password} autoComplete="off" placeholder="空欄でキーチェーンを使用" onInput={stop}/></label>
+          {profile.certificate.length > 0 &&
+            <label>Password<input type="password" ref={password} autoComplete="off" placeholder="空欄でキーチェーンを使用" onInput={stop}/></label>}
         </>}
         <label className="auto"><input type="checkbox" checked={profile.auto} onChange={e=>edit({auto:e.target.checked})}/>
-          起動時に自動接続{!local && "（キーチェーンに保存）"}</label>
+          起動時に自動接続</label>
         <button className="picker-row picker-highlighted" type="submit">{busy?"CONNECTING…":"CONNECT"}</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}

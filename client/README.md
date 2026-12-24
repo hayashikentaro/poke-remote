@@ -48,10 +48,9 @@ locally. Enable automatic connection to skip this screen on subsequent launches.
   [remote access](../docs/remote-access.md). The certificate must be issued by a
   public CA. Profiles saved with a `Poke.cer` for the old LAN listener keep
   working while the host still serves the LAN.
-  Enter the server password. With auto-connect enabled the password is stored in
-  macOS Keychain after login, scoped to the endpoint and CA. A blank password
-  reuses the saved entry. Disabling auto-connect does not delete existing Keychain
-  entries. Remote connections never launch a local job, preview Mac files, or
+  No password is needed: the host trusts the Tailscale account. Only the old LAN
+  profiles still use a password, stored in macOS Keychain when auto-connect is
+  enabled. Remote connections never launch a local job, preview Mac files, or
   stage file drops. Never copy server private keys to a client.
 
 The local password is read by Rust from the host installation. Connection settings
