@@ -33,6 +33,19 @@ cargo test --manifest-path client/src-tauri/Cargo.toml
 - タブのIDはtmuxのセッション名。キャラクターを変えてもIDは変わらない。
 - Tailscale経由の接続はCookieに頼らない。変更操作とWebSocketのOrigin検査を外さない。
 
+## 配布版を作る
+
+版番号は `client/package.json`、`client/src-tauri/Cargo.toml`、`client/src-tauri/tauri.conf.json` の3か所を合わせる。`client/` で実行する。
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm ci
+CI=true RUSTFLAGS="--remap-path-prefix=$HOME=/build" \
+  npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+```
+
+`RUSTFLAGS` は、ビルドしたMacのフォルダ名をアプリに残さないための指定。`.dmg` は `src-tauri/target/universal-apple-darwin/release/bundle/dmg/` にできる。開発者証明書を使わない簡易署名なので、ダウンロードした人には[開き方の説明](../README.md#2-macアプリを入れる)が必要になる。
+
 ## 分かっている課題
 
 - 同じタブを画面の大きさが違う端末で切り替えると、直後に余白が一瞬見えることがある。tmuxのウィンドウの大きさを全端末で共有しているため。
