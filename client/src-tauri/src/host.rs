@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -43,19 +43,24 @@ impl Input {
 pub struct Profile {
     host: String,
     port: u16,
-    certificate: Vec<u8>,
-    auto: bool,
 }
 enum Credentials {
     Local {
         directory: PathBuf,
         address: std::net::SocketAddr,
     },
-    Remote {
-        password: String,
-    },
+    // The host trusts the Tailscale account and asks for no password.
+    Remote,
 }
-const SERVICE: &str = "com.poke.hostclient.connection";
+
+/// `setup.sh` records where the host is installed on this Mac.
+fn server_directory(home: &Path) -> PathBuf {
+    fs::read_to_string(home.join("Library/Application Support/com.poke.hostclient/host-directory"))
+        .map(|text| PathBuf::from(text.trim()))
+        .ok()
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join("Projects/poke-remote/server"))
+}
 
 fn remote_origin(host: &str, port: u16) -> Result<String> {
     if port == 0
@@ -79,47 +84,14 @@ fn remote_origin(host: &str, port: u16) -> Result<String> {
 }
 
 #[tauri::command]
-pub async fn connect_host(
-    state: State<'_, TerminalState>,
-    profile: Profile,
-    password: String,
-) -> Result<Value> {
-    use security_framework::passwords::{get_generic_password, set_generic_password};
-    use sha2::{Digest, Sha256};
+pub async fn connect_host(state: State<'_, TerminalState>, profile: Profile) -> Result<Value> {
     let name = profile.host.trim().to_ascii_lowercase();
-    let mut remember = None;
     let host = if name == "localhost" {
         Host::new()?
     } else {
-        let origin = remote_origin(&name, profile.port)?;
-        if profile.certificate.len() > 65536 {
-            return Err("保存済みの証明書を読み込めません".into());
-        }
-        let account = format!("{}#{:x}", origin, Sha256::digest(&profile.certificate));
-        let secret = if profile.certificate.is_empty() {
-            // The host trusts the Tailscale account and asks for no password.
-            String::new()
-        } else if password.is_empty() {
-            let bytes = get_generic_password(SERVICE, &account)
-                .map_err(|_| "パスワードを入力してください")?;
-            String::from_utf8(bytes).map_err(err)?
-        } else {
-            if profile.auto {
-                remember = Some(account)
-            }
-            password
-        };
-        Host::with_address(
-            Credentials::Remote { password: secret },
-            profile.certificate,
-            origin,
-        )?
+        Host::with_address(Credentials::Remote, remote_origin(&name, profile.port)?)?
     };
     let result = host.workspace(None).await?;
-    if let (Some(account), Credentials::Remote { password }) = (remember, &host.credentials) {
-        set_generic_password(SERVICE, &account, password.as_bytes())
-            .map_err(|_| "キーチェーンに保存できませんでした")?;
-    }
     state.sessions.lock().map_err(err)?.clear();
     *state.host.lock().map_err(err)? = Some(Arc::new(host));
     Ok(result)
@@ -134,25 +106,18 @@ struct Host {
 }
 impl Host {
     fn new() -> Result<Self> {
-        let directory = PathBuf::from(std::env::var_os("HOME").ok_or("HOME unavailable")?)
-            .join("Projects/poke-remote/server/private");
+        let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME unavailable")?);
         // Loopback traffic stays on this Mac, so the host serves it without TLS.
         let address = std::net::SocketAddr::from(([127, 0, 0, 1], crate::local::PORT));
+        let directory = server_directory(&home);
         Self::with_address(
             Credentials::Local { directory, address },
-            Vec::new(),
             format!("http://{address}"),
         )
     }
-    /// An empty certificate trusts public CAs. Profiles saved for the LAN
-    /// listener still pin the private CA they were created with.
-    fn with_address(credentials: Credentials, cert: Vec<u8>, origin: String) -> Result<Self> {
+    fn with_address(credentials: Credentials, origin: String) -> Result<Self> {
         let mut roots = rustls::RootCertStore::empty();
-        if cert.is_empty() {
-            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        } else {
-            roots.add(cert.into()).map_err(err)?;
-        }
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         // Use the same ring provider as reqwest's rustls backend.
         #[allow(deprecated)]
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
@@ -184,13 +149,18 @@ impl Host {
             return Ok(value.clone());
         }
         let secret = match &self.credentials {
-            Credentials::Local { directory, .. } => {
-                fs::read_to_string(directory.join("password.txt"))
+            Credentials::Local { directory, address } => {
+                let file = directory.join("private/password.txt");
+                if !file.exists() {
+                    // The first start creates the password.
+                    crate::local::start(*address, directory).await?;
+                }
+                fs::read_to_string(file)
                     .map_err(|_| "ホストの認証設定を読み込めません")?
                     .trim()
                     .to_owned()
             }
-            Credentials::Remote { password } => password.clone(),
+            Credentials::Remote => String::new(),
         };
         let request = || {
             self.http
@@ -202,7 +172,7 @@ impl Host {
         let response = match request().await {
             Err(e) if e.is_connect() => {
                 if let Credentials::Local { directory, address } = &self.credentials {
-                    crate::local::start(*address, directory.parent().unwrap()).await?;
+                    crate::local::start(*address, directory).await?;
                     request().await.map_err(err)?
                 } else {
                     return Err(err(e));
@@ -211,7 +181,7 @@ impl Host {
             r => r.map_err(err)?,
         };
         if response.status() == StatusCode::UNAUTHORIZED {
-            return Err("ホストがログインを受け付けません。パスワードまたはTailscaleのアカウントを確認してください".into());
+            return Err("ホストがログインを受け付けません。パスワードを変更した場合はホストを再起動してください".into());
         }
         if response.status() == StatusCode::FORBIDDEN {
             return Err(
@@ -447,8 +417,8 @@ mod tests {
     #[test]
     fn accepts_only_host_and_port() {
         assert_eq!(
-            remote_origin("poke.local", 8843).unwrap(),
-            "https://poke.local:8843"
+            remote_origin("poke.local", 8443).unwrap(),
+            "https://poke.local:8443"
         );
         assert_eq!(
             remote_origin("192.168.1.2", 9443).unwrap(),
@@ -458,36 +428,35 @@ mod tests {
             remote_origin("mac.example.ts.net", 443).unwrap(),
             "https://mac.example.ts.net"
         );
-        for invalid in ["", "https://poke.local", "host:8843", "a/b", "a@b", ".."] {
-            assert!(remote_origin(invalid, 8843).is_err());
+        for invalid in ["", "https://poke.local", "host:8443", "a/b", "a@b", ".."] {
+            assert!(remote_origin(invalid, 8443).is_err());
         }
         assert!(remote_origin("host", 0).is_err());
     }
+    #[test]
+    fn finds_the_recorded_host() {
+        let home = std::env::temp_dir().join(format!("poke-home-{}", std::process::id()));
+        let fallback = home.join("Projects/poke-remote/server");
+        assert_eq!(server_directory(&home), fallback);
+        let config = home.join("Library/Application Support/com.poke.hostclient");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("host-directory"), "/opt/My Poke/server\n").unwrap();
+        assert_eq!(server_directory(&home), Path::new("/opt/My Poke/server"));
+        fs::write(config.join("host-directory"), "relative/server\n").unwrap();
+        assert_eq!(server_directory(&home), fallback);
+        fs::remove_dir_all(home).unwrap();
+    }
     #[tokio::test]
     #[ignore = "needs internet access"]
-    async fn public_certificates_need_no_ca_file() {
-        let credentials = Credentials::Remote {
-            password: String::new(),
-        };
-        let host =
-            Host::with_address(credentials, Vec::new(), "https://example.com".into()).unwrap();
+    async fn remote_hosts_need_a_public_certificate() {
+        let host = Host::with_address(Credentials::Remote, "https://example.com".into()).unwrap();
         assert!(host.http.get(&host.origin).send().await.is_ok());
         assert!(host.http.get("http://example.com").send().await.is_err());
     }
     #[tokio::test]
     #[ignore = "read-only test against the already running Poke host"]
-    async fn remote_does_not_require_local_launch() {
-        let local = Host::new().unwrap();
-        let Credentials::Local { directory, .. } = local.credentials else {
-            unreachable!()
-        };
-        let password = fs::read_to_string(directory.join("password.txt"))
-            .unwrap()
-            .trim()
-            .to_owned();
-        let client =
-            Host::with_address(Credentials::Remote { password }, Vec::new(), local.origin).unwrap();
-        let snapshot = client.workspace(None).await.unwrap();
+    async fn local_host_accepts_its_own_password() {
+        let snapshot = Host::new().unwrap().workspace(None).await.unwrap();
         assert!(snapshot["state"]["order"].is_array());
     }
 }

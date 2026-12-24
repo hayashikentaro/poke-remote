@@ -7,9 +7,8 @@ import { validate, type Workspace } from "./workspace";
 import "./styles.css";
 import "./connection.css";
 
-// certificate is only kept for profiles saved for the old LAN listener.
-type Profile = { host: string; port: number; auto: boolean; certificate: number[] };
-const defaults: Profile = { host: "localhost", port: 443, auto: true, certificate: [] };
+type Profile = { host: string; port: number; auto: boolean };
+const defaults: Profile = { host: "localhost", port: 443, auto: true };
 const storageKey = "poke.connection.v1";
 
 function savedProfile(): Profile | null {
@@ -28,7 +27,6 @@ function Connection({ connected, cancel, start, ready }: {
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
   const timer = useRef<number | undefined>(undefined);
-  const password = useRef<HTMLInputElement>(null);
   const local = profile.host.trim().toLowerCase() === "localhost";
   function stop() {
     window.clearTimeout(timer.current);
@@ -39,13 +37,13 @@ function Connection({ connected, cancel, start, ready }: {
     setError("");
     set(prev => ({ ...prev, ...changes }));
   }
-  async function connect(p: Profile, secret: string) {
+  async function connect(p: Profile) {
     stop();
     start();
     setBusy(true);
     setError("");
     try {
-      const result = await invoke<{state: Workspace; conflict: boolean}>("connect_host", {profile:p, password:secret});
+      const result = await invoke<{state: Workspace; conflict: boolean}>("connect_host", {profile:p});
       validate(result);
       localStorage.setItem(storageKey, JSON.stringify(p));
       ready(result.state, p.host === "localhost");
@@ -55,7 +53,7 @@ function Connection({ connected, cancel, start, ready }: {
       setBusy(false);
       if (/sending request|起動待ち|timed out/i.test(message)) {
         setRetry(true);
-        timer.current = window.setTimeout(() => void connect(p, secret), 2000);
+        timer.current = window.setTimeout(() => void connect(p), 2000);
       }
     }
   }
@@ -63,7 +61,7 @@ function Connection({ connected, cancel, start, ready }: {
   useEffect(() => {
     const saved = savedProfile();
     if (!connected && saved?.auto) {
-      timer.current = window.setTimeout(() => void connect(saved, ""), 0);
+      timer.current = window.setTimeout(() => void connect(saved), 0);
     }
     return () => window.clearTimeout(timer.current);
   }, []);
@@ -76,19 +74,17 @@ function Connection({ connected, cancel, start, ready }: {
       e.preventDefault();
       if (busy) return;
       const host = profile.host.trim().toLowerCase();
-      void connect(local ? {...defaults,auto:profile.auto} : {...profile,host}, local ? "" : password.current?.value ?? "");
+      void connect(local ? {...defaults,auto:profile.auto} : {host,port:profile.port,auto:profile.auto});
     }}>
       <div className="picker-header"><div className="picker-title">CONNECTION</div>
       {connected && <button type="button" className="picker-close" onClick={cancel}>x</button>}</div>
       <fieldset disabled={busy}>
         <label>Host<input autoFocus required spellCheck={false} autoCapitalize="none" value={profile.host}
-          onChange={e => { if (password.current) password.current.value = ""; edit({host:e.target.value,port:local?443:profile.port,certificate:[]}); }}/></label>
+          onChange={e => edit({host:e.target.value,port:local?443:profile.port})}/></label>
         {local ? <p>このClientが起動したホストは、Client終了時に停止します。ほかの端末も切断されます。</p> : <>
           <label>Port<input type="number" required min="1" max="65535" value={profile.port||""}
             onChange={e => edit({port:Number(e.target.value)})}/></label>
           <p>ホストと同じアカウントでTailscaleに接続し、ホストの ts.net の名前を入力してください。</p>
-          {profile.certificate.length > 0 &&
-            <label>Password<input type="password" ref={password} autoComplete="off" placeholder="空欄でキーチェーンを使用" onInput={stop}/></label>}
         </>}
         <label className="auto"><input type="checkbox" checked={profile.auto} onChange={e=>edit({auto:e.target.checked})}/>
           起動時に自動接続</label>

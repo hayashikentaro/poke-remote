@@ -15,7 +15,7 @@ PORT, PUBLIC = 18846, 8443
 def new_id():
     return str(uuid.uuid4()).upper()
 
-# The identifiers match the profile for the old LAN URL, which this one updates.
+# Fixed identifiers let a new profile replace the previous one.
 profile = plistlib.dumps({
     'PayloadType': 'Configuration', 'PayloadVersion': 1, 'PayloadDisplayName': 'Poke',
     'PayloadIdentifier': 'local.poke.profile', 'PayloadUUID': new_id(),

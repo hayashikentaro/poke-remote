@@ -1,4 +1,4 @@
-"""Run an isolated host and check who may connect through each listener.
+"""Run an isolated host and check who may connect, and how a new host starts.
 
 Uses fixture credentials, a random port and a throwaway tmux socket. Requests
 that would arrive through Tailscale Serve are imitated by adding its headers.
@@ -29,11 +29,13 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def load(tmp, remote, lan=None):
+def load(tmp, remote, password="fixture"):
     """Import server.py from a temporary installation."""
     server = Path(tmp) / "server"
-    (server / "private").mkdir(parents=True)
-    (server / "private/password.txt").write_text("fixture")
+    server.mkdir()
+    if password is not None:
+        (server / "private").mkdir()
+        (server / "private/password.txt").write_text(password)
     if remote is not None:
         (server / "private/remote.json").write_text(remote if isinstance(remote, str) else json.dumps(remote))
     (Path(tmp) / "web").symlink_to(REPO / "web", target_is_directory=True)
@@ -41,8 +43,7 @@ def load(tmp, remote, lan=None):
         shutil.copy(REPO / "server" / name, server / name)
     spec = importlib.util.spec_from_file_location("isolated_host", server / "server.py")
     host = importlib.util.module_from_spec(spec)
-    failure = subprocess.CalledProcessError(1, "lan-ip.sh")
-    with patch("subprocess.check_output", side_effect=[lan, "test"] if lan else failure), patch("builtins.print"):
+    with patch("builtins.print"):
         spec.loader.exec_module(host)
     host.LOOPBACK_PORT = free_port()
     return host
@@ -86,7 +87,9 @@ async def check_access(tmp):
             async with client.post(url + "/login", headers=local, data="fixture") as response:
                 assert response.status == 200
                 local["Cookie"] = "__Host-poke=" + response.cookies["__Host-poke"].value
-            state = dict(revision=0, order=["mugi"], labels={n: n for n in host.slots})
+            # Without a prior visit there is already one tab, so any client can connect first.
+            state = dict(revision=1, order=["mugi"], labels={n: n for n in host.slots})
+            assert json.loads(host.state_file.read_text()) == state
             for headers in (local, SERVE):
                 assert await status(client, url, headers, path="/session") == 204
                 assert await status(client, url, headers, path="/workspace") == 200
@@ -120,48 +123,49 @@ async def check_access(tmp):
         Path(base, f"tmux-{os.getuid()}", host.tmux_socket).unlink(missing_ok=True)
 
 
-async def check_lan_listener(tmp):
-    """Headers copied from Serve grant nothing on the LAN socket."""
-    host = load(tmp, REMOTE, lan="127.0.0.1")
-    runner = aiohttp.web.AppRunner(host.app)
-    await runner.setup()
-    site = aiohttp.web.TCPSite(runner, "127.0.0.1", 0)
-    await site.start()
-    url = f"http://127.0.0.1:{runner.addresses[0][1]}"
-    try:
-        async with aiohttp.ClientSession() as client:
-            assert await status(client, url, {"Host": "127.0.0.1:8843"}) == 200
-            assert await status(client, url, {"Host": "127.0.0.1:8843"}, path="/workspace") == 401
-            assert await status(client, url, SERVE) == 403
-            assert await status(client, url, {"Host": f"127.0.0.1:{host.LOOPBACK_PORT}"}) == 403
-    finally:
-        await runner.cleanup()
+def check_first_start():
+    """A new folder gets its own password, readable only by its owner."""
+    with tempfile.TemporaryDirectory() as tmp:
+        host = load(tmp, None, password=None)
+        private = Path(tmp) / "server/private"
+        assert len(host.password) == 32 and (private / "password.txt").read_bytes().strip() == host.password
+        assert (private / "password.txt").stat().st_mode & 0o777 == 0o600
+        assert private.stat().st_mode & 0o777 == 0o700
+        assert host.start_directory() == Path.home()
+        for text, expected in (("/usr\n", Path("/usr")), ("~", Path.home()), ("", Path.home()), ("/missing", Path.home())):
+            (private / "start-directory").write_text(text)
+            assert host.start_directory() == expected, text
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            load(tmp, None, password="\n")
+        except SystemExit:
+            return
+        raise AssertionError("an empty password was accepted")
 
 
 def check_config():
+    valid = {"host": NAME, "login": "me@example.com"}
     for remote, expected in (
-        (None, {"lan": True}),
-        (REMOTE, {"host": NAME, "login": "me@example.com", "lan": True}),
-        (REMOTE | {"lan": False}, {"host": NAME, "login": "me@example.com", "lan": False}),
-        ("{broken", {"lan": False}),
-        ({"host": NAME}, {"lan": False}),
-        ({"host": NAME, "login": ""}, {"lan": False}),
-        (REMOTE | {"lan": "no"}, {"lan": False}),
+        (None, {}),
+        (REMOTE, valid),
+        (REMOTE | {"lan": False}, valid),  # written by earlier versions
+        ("{broken", {}),
+        ({"host": NAME}, {}),
+        ({"host": NAME, "login": ""}, {}),
+        ({"host": "*", "login": "me@example.com"}, {}),
     ):
         with tempfile.TemporaryDirectory() as tmp:
-            host = load(tmp, remote, lan="192.0.2.1")
-            assert host.remote == expected, remote
-            assert host.ip == ("192.0.2.1" if expected["lan"] else None)
+            assert load(tmp, remote).remote == expected, remote
 
 
 if __name__ == "__main__":
     cwd = Path.cwd()
     try:
         check_config()
-        for check in (check_access, check_lan_listener):
-            with tempfile.TemporaryDirectory() as tmp:
-                asyncio.run(check(tmp))
-                os.chdir(cwd)
+        check_first_start()
+        with tempfile.TemporaryDirectory() as tmp:
+            asyncio.run(check_access(tmp))
+            os.chdir(cwd)
     finally:
         os.chdir(cwd)
     print("PASS")

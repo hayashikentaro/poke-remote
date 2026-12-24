@@ -31,9 +31,9 @@ handlers = [h for site in (read('serve', 'status').get('Web') or {}).values() fo
 if any(h.get('Proxy') != target for h in handlers):
     raise SystemExit('別のTailscale Serve設定があります。tailscale serve status を確認してください。')
 
-old = json.loads(config.read_text()) if config.exists() else {}
+config.parent.mkdir(mode=0o700, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode='w', dir=config.parent, delete=False) as out:
-    json.dump({'host': name, 'login': login, 'lan': old.get('lan', True)}, out, indent=2)
+    json.dump({'host': name, 'login': login}, out, indent=2)
 os.replace(out.name, config)
 sp.run([cli, 'serve', '--bg', target], check=True)
 print(f'\nURL: https://{name}/\n許可するアカウント: {login}\n次にホストを起動したときから有効になります。')

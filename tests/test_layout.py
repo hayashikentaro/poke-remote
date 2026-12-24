@@ -24,10 +24,8 @@ async def check():
         spec = importlib.util.spec_from_file_location("test_host", server / "server.py")
         host = importlib.util.module_from_spec(spec)
         try:
-            with patch("subprocess.check_output", side_effect=["127.0.0.1", "test"]), \
-                    patch("ssl.SSLContext.load_cert_chain"):
-                spec.loader.exec_module(host)
-            headers = {"Host": "127.0.0.1:8843", "Origin": "https://127.0.0.1:8843"}
+            spec.loader.exec_module(host)
+            headers = {"Host": "127.0.0.1:8845", "Origin": "http://127.0.0.1:8845"}
             async with TestClient(TestServer(host.app), headers=headers) as client:
                 with patch('builtins.print') as log:
                     await client.get('/app.js?v=27')

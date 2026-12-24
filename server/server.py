@@ -1,7 +1,7 @@
 import time
 import hashlib, hmac, re, tempfile
 from functools import lru_cache
-import json, asyncio, os, pty, ssl, struct, subprocess, termios, fcntl, secrets, signal
+import json, asyncio, os, pty, struct, subprocess, termios, fcntl, secrets, signal
 from pathlib import Path
 from aiohttp import web, WSMsgType
 
@@ -12,34 +12,41 @@ os.chdir(root)
 LOOPBACK_PORT = 8845
 
 def load_remote():
-    # {"host": "mac.example.ts.net", "login": "me@example.com", "lan": false}
+    # Written by tools/setup_tailscale.py: {"host": "mac.example.ts.net", "login": "me@example.com"}
     try:
         data = json.loads((root / 'private/remote.json').read_text())
-        name, login, lan = data['host'].lower(), data['login'].lower(), data.get('lan', True)
-        if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', name) or not login or type(lan) is not bool:
+        name, login = data['host'].lower(), data['login'].lower()
+        if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', name) or not login:
             raise ValueError
-        return {'host': name, 'login': login, 'lan': lan}
+        return {'host': name, 'login': login}
     except FileNotFoundError:
-        return {'lan': True}
+        return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         # Never widen access because of a typo.
         print('remote.json is invalid: only this Mac can connect', flush=True)
-        return {'lan': False}
+        return {}
+
+def load_password():
+    path = root / 'private/password.txt'
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    if not path.exists():
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as out:
+            out.write(secrets.token_hex(16) + '\n')
+    value = path.read_bytes().strip()
+    if not value:
+        raise SystemExit('private/password.txt is empty')
+    return value
+
+def start_directory():
+    # New shells open in the home folder unless private/start-directory names another one.
+    try:
+        path = Path((root / 'private/start-directory').read_text().strip() or '~').expanduser()
+    except OSError:
+        path = Path.home()
+    return path if path.is_dir() else Path.home()
 
 remote = load_remote()
-
-def lan_names():
-    # Transitional LAN listener. A missing network must not stop the loopback one.
-    if not remote['lan']:
-        return None, None
-    try:
-        ip = subprocess.check_output(['/bin/bash', str(root / 'lan-ip.sh')], text=True).strip()
-        return ip, subprocess.check_output(['scutil','--get','LocalHostName'], text=True).strip().lower()+'.local'
-    except subprocess.CalledProcessError:
-        return None, None
-
-ip, host = lan_names()
-password = Path('private/password.txt').read_bytes().strip()
+password = load_password()
 def token_record(value):
     return {'token': value, 'password_binding': hmac.new(bytes.fromhex(value), password, hashlib.sha256).hexdigest()}
 
@@ -111,11 +118,6 @@ def allowed_origin(req):
     """Return the only Origin this request may use (None rejects it) and
     whether Tailscale has already verified the owner's account."""
     name = req.host.lower()
-    # Trust the socket, not the headers, to tell the listeners apart.
-    if req.transport.get_extra_info('sockname')[1] != LOOPBACK_PORT:
-        if ip and name in {ip+':8843', host+':8843'} and req.remote.startswith(ip.rsplit('.',1)[0]+'.'):
-            return 'https://'+req.host, False
-        return None, False
     if any(key.lower().startswith(('x-forwarded-', 'tailscale-')) for key in req.headers):
         # Serve replaces these headers. Funnel and tagged devices have no login.
         logins = [value.lower() for value in req.headers.getall('Tailscale-User-Login', [])]
@@ -232,10 +234,11 @@ async def terminal(req):
     else:
         await ws.close(code=1008)
         return ws
+    folder = start_directory()
     pid, fd = pty.fork()
     if not pid:
         os.environ['TERM']='xterm-256color'
-        os.chdir(root.parent.parent)
+        os.chdir(folder)
         os.execvp('tmux', ['tmux', '-L', tmux_socket, 'new-session', '-A', '-s', name,
                            ';', 'source-file', str(root / 'touch-scroll.conf')])
     loop = asyncio.get_running_loop()
@@ -306,20 +309,15 @@ async def serve():
     stop = asyncio.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
+    if not state_file.exists():
+        # Any client can be the first one to connect to a new host.
+        store_state({'revision': 1, 'labels': {name: name for name in slots}, 'order': slots[:1]})
     # Open terminals would otherwise delay a restart. Their tmux sessions survive.
     runner = web.AppRunner(app, shutdown_timeout=2)
     await runner.setup()
     try:
         await web.TCPSite(runner, '127.0.0.1', LOOPBACK_PORT).start()
         print(f'Listening on http://127.0.0.1:{LOOPBACK_PORT} for', remote.get('host', 'this Mac only'), flush=True)
-        if ip:
-            try:
-                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-                ctx.load_cert_chain('private/server.pem','private/server.key')
-                await web.TCPSite(runner, ip, 8843, ssl_context=ctx).start()
-                print(f'Listening on https://{ip}:8843', flush=True)
-            except OSError as error:
-                print('LAN listener disabled:', error, flush=True)
         await stop.wait()
     finally:
         await runner.cleanup()
