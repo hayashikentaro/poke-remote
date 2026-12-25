@@ -43,15 +43,24 @@ impl Input {
 pub struct Profile {
     host: String,
     port: u16,
+    #[serde(default)]
+    lan: bool,
+    #[serde(default)]
+    auto: bool,
 }
 enum Credentials {
     Local {
         directory: PathBuf,
         address: std::net::SocketAddr,
     },
+    // Plain HTTP on the local network, authenticated with the host password.
+    Lan {
+        password: String,
+    },
     // The host trusts the Tailscale account and asks for no password.
     Remote,
 }
+const SERVICE: &str = "com.poke.hostclient.connection";
 
 /// `setup.sh` records where the host is installed on this Mac.
 fn server_directory(home: &Path) -> PathBuf {
@@ -62,7 +71,7 @@ fn server_directory(home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join("Projects/poke-remote/server"))
 }
 
-fn remote_origin(host: &str, port: u16) -> Result<String> {
+fn remote_origin(host: &str, port: u16, lan: bool) -> Result<String> {
     if port == 0
         || host.is_empty()
         || host.len() > 253
@@ -77,21 +86,52 @@ fn remote_origin(host: &str, port: u16) -> Result<String> {
         return Err("ホスト名またはIPv4アドレスとポートを確認してください".into());
     }
     // Browsers and HTTP clients omit the default port from Host and Origin.
-    Ok(match port {
-        443 => format!("https://{host}"),
-        _ => format!("https://{host}:{port}"),
+    Ok(if lan {
+        match port {
+            80 => format!("http://{host}"),
+            _ => format!("http://{host}:{port}"),
+        }
+    } else {
+        match port {
+            443 => format!("https://{host}"),
+            _ => format!("https://{host}:{port}"),
+        }
     })
 }
 
 #[tauri::command]
-pub async fn connect_host(state: State<'_, TerminalState>, profile: Profile) -> Result<Value> {
+pub async fn connect_host(
+    state: State<'_, TerminalState>,
+    profile: Profile,
+    password: Option<String>,
+) -> Result<Value> {
+    use security_framework::passwords::{get_generic_password, set_generic_password};
     let name = profile.host.trim().to_ascii_lowercase();
+    let mut remember = None;
     let host = if name == "localhost" {
         Host::new()?
+    } else if profile.lan {
+        let origin = remote_origin(&name, profile.port, true)?;
+        let input = password.unwrap_or_default();
+        let secret = if input.is_empty() {
+            let bytes = get_generic_password(SERVICE, &origin)
+                .map_err(|_| "パスワードを入力してください")?;
+            String::from_utf8(bytes).map_err(err)?
+        } else {
+            if profile.auto {
+                remember = Some(origin.clone());
+            }
+            input
+        };
+        Host::with_address(Credentials::Lan { password: secret }, origin)?
     } else {
-        Host::with_address(Credentials::Remote, remote_origin(&name, profile.port)?)?
+        Host::with_address(Credentials::Remote, remote_origin(&name, profile.port, false)?)?
     };
     let result = host.workspace(None).await?;
+    if let (Some(account), Credentials::Lan { password }) = (remember, &host.credentials) {
+        set_generic_password(SERVICE, &account, password.as_bytes())
+            .map_err(|_| "キーチェーンに保存できませんでした")?;
+    }
     state.sessions.lock().map_err(err)?.clear();
     *state.host.lock().map_err(err)? = Some(Arc::new(host));
     Ok(result)
@@ -160,6 +200,7 @@ impl Host {
                     .trim()
                     .to_owned()
             }
+            Credentials::Lan { password } => password.clone(),
             Credentials::Remote => String::new(),
         };
         let request = || {
@@ -181,12 +222,18 @@ impl Host {
             r => r.map_err(err)?,
         };
         if response.status() == StatusCode::UNAUTHORIZED {
-            return Err("ホストがログインを受け付けません。パスワードを変更した場合はホストを再起動してください".into());
+            return Err(match &self.credentials {
+                Credentials::Lan { .. } => "ホストがログインを受け付けません。パスワードを確認してください",
+                _ => "ホストがログインを受け付けません。パスワードを変更した場合はホストを再起動してください",
+            }
+            .into());
         }
         if response.status() == StatusCode::FORBIDDEN {
-            return Err(
-                "ホストに許可されていない接続です。Tailscaleのアカウントを確認してください".into(),
-            );
+            return Err(match &self.credentials {
+                Credentials::Lan { .. } => "ホストに許可されていない接続です。ホスト側のLAN設定を確認してください",
+                _ => "ホストに許可されていない接続です。Tailscaleのアカウントを確認してください",
+            }
+            .into());
         }
         let response = response.error_for_status().map_err(err)?;
         let value = response
@@ -417,21 +464,31 @@ mod tests {
     #[test]
     fn accepts_only_host_and_port() {
         assert_eq!(
-            remote_origin("poke.local", 8443).unwrap(),
+            remote_origin("poke.local", 8443, false).unwrap(),
             "https://poke.local:8443"
         );
         assert_eq!(
-            remote_origin("192.168.1.2", 9443).unwrap(),
+            remote_origin("192.168.1.2", 9443, false).unwrap(),
             "https://192.168.1.2:9443"
         );
         assert_eq!(
-            remote_origin("mac.example.ts.net", 443).unwrap(),
+            remote_origin("mac.example.ts.net", 443, false).unwrap(),
             "https://mac.example.ts.net"
         );
+        assert_eq!(
+            remote_origin("poke.local", 8845, true).unwrap(),
+            "http://poke.local:8845"
+        );
+        assert_eq!(
+            remote_origin("192.168.50.191", 80, true).unwrap(),
+            "http://192.168.50.191"
+        );
         for invalid in ["", "https://poke.local", "host:8443", "a/b", "a@b", ".."] {
-            assert!(remote_origin(invalid, 8443).is_err());
+            assert!(remote_origin(invalid, 8443, false).is_err());
+            assert!(remote_origin(invalid, 8845, true).is_err());
         }
-        assert!(remote_origin("host", 0).is_err());
+        assert!(remote_origin("host", 0, false).is_err());
+        assert!(remote_origin("host", 0, true).is_err());
     }
     #[test]
     fn finds_the_recorded_host() {

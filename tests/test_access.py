@@ -149,6 +149,9 @@ def check_config():
         (None, {}),
         (REMOTE, valid),
         (REMOTE | {"lan": False}, valid),  # written by earlier versions
+        (REMOTE | {"lan": True}, valid | {"lan": True}),
+        ({"lan": True}, {"lan": True}),
+        ({"lan": "yes"}, {}),
         ("{broken", {}),
         ({"host": NAME}, {}),
         ({"host": NAME, "login": ""}, {}),
@@ -158,10 +161,46 @@ def check_config():
             assert load(tmp, remote).remote == expected, remote
 
 
+def check_lan_origin():
+    class FakeTransport:
+        def __init__(self, sockname):
+            self._sockname = sockname
+        def get_extra_info(self, key):
+            return self._sockname if key == "sockname" else None
+
+    class FakeHeaders(dict):
+        def getall(self, key, default=()):
+            return [self[key]] if key in self else list(default)
+
+    class FakeReq:
+        def __init__(self, host, remote_ip, sock_ip, port, headers=None):
+            self.host = host
+            self.remote = remote_ip
+            self.transport = FakeTransport((sock_ip, port))
+            self.headers = FakeHeaders(headers or {})
+
+    with tempfile.TemporaryDirectory() as tmp:
+        host = load(tmp, REMOTE | {"lan": True})
+        host.lan_host = "studio-host.local"
+        port = host.LOOPBACK_PORT
+        # Private LAN IPv4 by IP or .local host is allowed with password auth (tailnet=False).
+        assert host.allowed_origin(FakeReq(f"192.168.50.10:{port}", "192.168.50.20", "192.168.50.10", port)) == (f"http://192.168.50.10:{port}", False)
+        assert host.allowed_origin(FakeReq(f"studio-host.local:{port}", "192.168.50.20", "192.168.50.10", port)) == (f"http://studio-host.local:{port}", False)
+        # Spoofed Tailscale/proxy headers, CGNAT/public peers, and foreign Host headers are rejected.
+        assert host.allowed_origin(FakeReq(f"192.168.50.10:{port}", "192.168.50.20", "192.168.50.10", port, {"Tailscale-User-Login": "me@example.com"})) == (None, False)
+        assert host.allowed_origin(FakeReq(f"192.168.50.10:{port}", "100.64.0.2", "192.168.50.10", port)) == (None, False)
+        assert host.allowed_origin(FakeReq(f"192.168.50.10:{port}", "8.8.8.8", "192.168.50.10", port)) == (None, False)
+        assert host.allowed_origin(FakeReq(f"evil.example:{port}", "192.168.50.20", "192.168.50.10", port)) == (None, False)
+        # Disabled LAN rejects non-loopback sockets.
+        host.remote = {"host": NAME, "login": "me@example.com"}
+        assert host.allowed_origin(FakeReq(f"192.168.50.10:{port}", "192.168.50.20", "192.168.50.10", port)) == (None, False)
+
+
 if __name__ == "__main__":
     cwd = Path.cwd()
     try:
         check_config()
+        check_lan_origin()
         check_first_start()
         with tempfile.TemporaryDirectory() as tmp:
             asyncio.run(check_access(tmp))

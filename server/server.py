@@ -1,5 +1,5 @@
 import time
-import hashlib, hmac, re, tempfile
+import hashlib, hmac, ipaddress, re, tempfile
 from functools import lru_cache
 import json, asyncio, os, pty, struct, subprocess, termios, fcntl, secrets, signal
 from pathlib import Path
@@ -8,23 +8,46 @@ from aiohttp import web, WSMsgType
 root = Path(__file__).resolve().parent
 web_root = root.parent / 'web'
 os.chdir(root)
-# The Mac itself and Tailscale Serve use this plain HTTP loopback listener.
+# The Mac itself, Tailscale Serve, and optional LAN HTTP clients use this port.
 LOOPBACK_PORT = 8845
 
 def load_remote():
     # Written by tools/setup_tailscale.py: {"host": "mac.example.ts.net", "login": "me@example.com"}
+    # Optional "lan": true enables plain HTTP password-authenticated access on the local network.
     try:
         data = json.loads((root / 'private/remote.json').read_text())
-        name, login = data['host'].lower(), data['login'].lower()
-        if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', name) or not login:
+        if not isinstance(data, dict):
             raise ValueError
-        return {'host': name, 'login': login}
+        lan = data.get('lan', False)
+        if type(lan) is not bool:
+            raise ValueError
+        result = {'lan': True} if lan else {}
+        if 'host' in data or 'login' in data:
+            name, login = data['host'].lower(), data['login'].lower()
+            if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', name) or not login:
+                raise ValueError
+            result.update(host=name, login=login)
+        return result
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         # Never widen access because of a typo.
         print('remote.json is invalid: only this Mac can connect', flush=True)
         return {}
+
+def local_hostname():
+    try:
+        name = subprocess.check_output(['scutil', '--get', 'LocalHostName'], text=True).strip().lower()
+        return name + '.local' if name else None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+def is_private_lan(address):
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.version == 4 and ip.is_private and not ip.is_loopback and not ip.is_link_local
 
 def load_password():
     path = root / 'private/password.txt'
@@ -46,6 +69,7 @@ def start_directory():
     return path if path.is_dir() else Path.home()
 
 remote = load_remote()
+lan_host = local_hostname() if remote.get('lan') else None
 password = load_password()
 def token_record(value):
     return {'token': value, 'password_binding': hmac.new(bytes.fromhex(value), password, hashlib.sha256).hexdigest()}
@@ -118,7 +142,17 @@ def allowed_origin(req):
     """Return the only Origin this request may use (None rejects it) and
     whether Tailscale has already verified the owner's account."""
     name = req.host.lower()
-    if any(key.lower().startswith(('x-forwarded-', 'tailscale-')) for key in req.headers):
+    sockname = req.transport.get_extra_info('sockname') if req.transport else None
+    sock_ip = sockname[0] if sockname else '127.0.0.1'
+    has_proxy_headers = any(key.lower().startswith(('x-forwarded-', 'tailscale-')) for key in req.headers)
+    if sock_ip != '127.0.0.1':
+        if not remote.get('lan') or has_proxy_headers or not is_private_lan(req.remote):
+            return None, False
+        allowed_hosts = {f'{sock_ip}:{LOOPBACK_PORT}'}
+        if lan_host:
+            allowed_hosts.add(f'{lan_host}:{LOOPBACK_PORT}')
+        return ('http://' + req.host if name in allowed_hosts else None), False
+    if has_proxy_headers:
         # Serve replaces these headers. Funnel and tagged devices have no login.
         logins = [value.lower() for value in req.headers.getall('Tailscale-User-Login', [])]
         if name == remote.get('host') and logins == [remote['login']] and 'Tailscale-Funnel-Request' not in req.headers:
@@ -316,8 +350,10 @@ async def serve():
     runner = web.AppRunner(app, shutdown_timeout=2)
     await runner.setup()
     try:
-        await web.TCPSite(runner, '127.0.0.1', LOOPBACK_PORT).start()
-        print(f'Listening on http://127.0.0.1:{LOOPBACK_PORT} for', remote.get('host', 'this Mac only'), flush=True)
+        bind_host = '0.0.0.0' if remote.get('lan') else '127.0.0.1'
+        await web.TCPSite(runner, bind_host, LOOPBACK_PORT).start()
+        lan_note = ' (LAN HTTP enabled)' if remote.get('lan') else ''
+        print(f'Listening on http://{bind_host}:{LOOPBACK_PORT}{lan_note} for', remote.get('host', 'this Mac only'), flush=True)
         await stop.wait()
     finally:
         await runner.cleanup()

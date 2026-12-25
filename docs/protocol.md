@@ -12,14 +12,15 @@
 | PUT /workspace | revision、labels、orderを検証。成功時はrevisionを1増やしてファイルを置換。競合は409と最新状態、不正な構成は400 |
 | WSS /term?tab=識別子 | 認証とOriginを検証。tmuxの名前を指定してPTYに接続。入力とサイズはJSON、出力はバイナリ |
 
-接続の可否は、次の2つの経路に分けて判定する。
+接続の可否は、次の経路に分けて判定する。
 
 | 経路 | Host | 条件 | Origin |
 |---|---|---|---|
 | ホストのMac | `127.0.0.1:8845` | `X-Forwarded-*` と `Tailscale-*` がない | `http://127.0.0.1:8845` |
 | Tailscale Serve | `remote.json` の `host` | `Tailscale-User-Login` が `login` と一致し、Funnelではない | `https://<host>` |
+| 同一LAN（任意） | `<LAN IP>:8845` または `<LocalHostName>.local:8845` | `remote.json` に `"lan": true` があり、接続元がプライベートIPv4で、`X-Forwarded-*` と `Tailscale-*` がない | `http://<host>` |
 
-Tailscale Serveの経路は認証済みとして扱い、Cookieを求めない。ホストのMacからはパスワードのログインが必要。POST、PUT、WebSocketのOriginは上の表と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
+Tailscale Serveの経路は認証済みとして扱い、Cookieを求めない。ホストのMacと同一LAN（HTTP・平文）からはパスワードのログインが必要。POST、PUT、WebSocketのOriginは上の表と一致させる。通常のHTTP本文上限は1024バイト、WebSocketは1メッセージ65536バイト。heartbeatは20秒。
 
 終了確認後の PUT /workspace は `{"revision":3,"close":"mugi"}` の2項目だけを送る。ホストはリビジョンと表示中のタブ名を照合し、該当するtmuxセッションを終了する。最後の1枚は同じ名前で新規接続する。競合時は409を返し、終了要求を自動再送しない。通常の一覧保存や通信切断では終了しない。
 
