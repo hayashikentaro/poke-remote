@@ -453,6 +453,16 @@ function enableNativePaste(terminal){
   terminal.onCursorMove(positionInput)
   positionInput()
 }
+// Report a tap as an SGR click. tmux passes it on only to applications that
+// asked for mouse input, so shells and scrolled history never see it.
+function sendTap(s,finger){
+  const screen=s.t.element.querySelector('.xterm-screen').getBoundingClientRect()
+  const col=Math.floor((finger.clientX-screen.left)/screen.width*s.t.cols)+1
+  const row=Math.floor((finger.clientY-screen.top)/screen.height*s.t.rows)+1
+  if(s.ws?.readyState!==1||!(col>=1&&col<=s.t.cols&&row>=1&&row<=s.t.rows))return
+  const position=`\x1b[<0;${col};${row}`
+  s.ws.send(JSON.stringify({data:position+'M'+position+'m'}))
+}
 function enableTouchScroll(s){
   let gesture
   s.el.addEventListener('touchstart',event=>{
@@ -494,6 +504,7 @@ function enableTouchScroll(s){
     }else{
       // Cancel the synthetic mouse event that would focus xterm again.
       event.preventDefault()
+      sendTap(s,finger)
       s.t.blur()
     }
   },{passive:false})

@@ -173,6 +173,39 @@ const viewportState=await page.evaluate(async()=>{
     shortcutKeepsFocus,document.activeElement===active.t.textarea]
 })
 assert.deepEqual(viewportState,['0px','50px',true,false,false,false,false])
+// A tap reaches the terminal as a click on the character under the finger.
+assert.deepEqual(await page.evaluate(async()=>{
+  const terminal=active.t
+  const touch=(x,y)=>new Touch({identifier:1,target:active.el,clientX:x,clientY:y})
+  const fire=(type,point,ended)=>active.el.dispatchEvent(new TouchEvent(type,
+    {touches:ended?[]:[point],changedTouches:[point],bubbles:true,cancelable:true}))
+  const tap=(x,y)=>{
+    terminalInputs.length=0
+    fire('touchstart',touch(x,y));fire('touchend',touch(x,y),true)
+    return terminalInputs.slice()
+  }
+  await new Promise(resolve=>terminal.write('\x1b[2J\x1b[5;12H日本Z\x1b[1;1H',resolve))
+  await new Promise(resolve=>setTimeout(resolve,100))
+  const walker=document.createTreeWalker(terminal.element.querySelector('.xterm-rows'),NodeFilter.SHOW_TEXT)
+  let marker
+  while(walker.nextNode()){
+    const index=walker.currentNode.data.indexOf('Z')
+    if(index<0)continue
+    const range=document.createRange()
+    range.setStart(walker.currentNode,index);range.setEnd(walker.currentNode,index+1)
+    marker=range.getBoundingClientRect()
+  }
+  const x=(marker.left+marker.right)/2,y=(marker.top+marker.bottom)/2
+  const clicked=tap(x,y)
+  const screen=terminal.element.querySelector('.xterm-screen').getBoundingClientRect()
+  const cursorRow=tap(screen.left+5,screen.top+screen.height/terminal.rows/2)
+  const outside=tap(screen.left-3,y)
+  terminalInputs.length=0
+  fire('touchstart',touch(x,y));fire('touchmove',touch(x,y+30));fire('touchend',touch(x,y+30),true)
+  const swiped=terminalInputs.slice()
+  terminal.blur()
+  return {clicked,cursorRow:cursorRow.filter(data=>data.includes('[<')),outside,swiped}
+}),{clicked:['\x1b[<0;16;5M\x1b[<0;16;5m'],cursorRow:[],outside:[],swiped:['\x1b[997~']})
 
 await page.evaluate(()=>{active.t.focus();terminalInputs.length=0})
 await page.keyboard.press('Space')
