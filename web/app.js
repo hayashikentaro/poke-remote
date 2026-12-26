@@ -554,7 +554,7 @@ function runShortcut(s,command){
     if(active===s&&s.ws===ws&&ws.readyState===1)s.t.input('\r',true)
   },220)
 }
-const keys={Esc:'\x1b','^C':'\x03','Shift+←':'\x1b[1;2D','/status':'/status','/usage':'/usage','/model':'/model','↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C',Enter:'\r','−':-1,'＋':1}
+const keys={Esc:'\x1b','^C':'\x03','Shift+←':'\x1b[1;2D','/status':'/status','/usage':'/usage','/model':'/model','↑':'\x1b[A','↓':'\x1b[B','←':'\x1b[D','→':'\x1b[C',Tab:'\t',Enter:'\r','−':-1,'＋':1}
 for(const [key,value] of Object.entries(keys)){
   const b=document.createElement('button');b.textContent=key
   b.onpointerdown=e=>e.preventDefault()
